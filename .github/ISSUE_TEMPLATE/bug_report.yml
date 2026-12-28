@@ -23,6 +23,7 @@ body:
       label: Version
       description: What version of Quantum vKVM are you running?
       options:
+        - v4.0.1
         - v4.0.0
         - From Git HEAD or commit (specify below)
     validations:
