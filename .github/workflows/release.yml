@@ -210,9 +210,10 @@ jobs:
     needs: prepare
     if: github.event_name == 'push' || inputs.linux
     runs-on: ubuntu-latest
-    # images from Amazon's mirror of Docker Hub and the distributions' own
-    # registries: pulls from Docker Hub once failed for every job at once
-    container: ${{ matrix.image }}
+    # each distribution's image from Amazon's mirror of Docker Hub, pulled by
+    # a step that retries for minutes and falls back to Docker Hub: GitHub's
+    # own pull of a job container gives up after a few seconds, and that
+    # once stopped the whole release
     # optional packages: their failure does not stop the release
     continue-on-error: ${{ matrix.optional }}
     defaults:
@@ -248,8 +249,42 @@ jobs:
             wayland: true
             optional: true
     steps:
-      - name: Install the build tools
+      - name: Get the distribution's image
         run: |
+          hub="docker.io/library/${IMAGE#public.ecr.aws/docker/library/}"
+          for i in 1 2 3 4 5 6; do
+            for image in "$IMAGE" "$hub"; do
+              if docker pull -q "$image"; then
+                docker tag "$image" build-image
+                exit 0
+              fi
+            done
+            echo "pulling $IMAGE failed (attempt $i of 6)"
+            sleep $((i * 30))
+          done
+          echo "::error::Could not pull $IMAGE or $hub"
+          exit 1
+        env:
+          IMAGE: ${{ matrix.image }}
+
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.prepare.outputs.ref }}
+          path: qvkvm
+          submodules: recursive
+
+      # the commit and its time, built into the GUI for its update check
+      - name: Write the build id
+        run: printf '%s\n' "$BUILD_ID" > qvkvm/build_id
+        env:
+          BUILD_ID: ${{ needs.prepare.outputs.build_id }}
+
+      # installs the build tools and builds the package in the distribution's
+      # image; the workspace is /w in it
+      - name: Build the package
+        run: |
+          cat > build-deb.sh <<'EOF'
+          cd /w
           # the mirrors sometimes fail for a while (apt exit code 100): retry
           # the whole install; "Show the error" shows its output if it fails
           echo 'Acquire::Retries "5";' > /etc/apt/apt.conf.d/80retries
@@ -265,57 +300,52 @@ jobs:
                   libxinerama-dev libxrandr-dev libxtst-dev libxkbcommon-dev \
                   libglib2.0-dev \
                   qt6-base-dev qt6-l10n-tools qt6-tools-dev-tools qt6-tools-dev &&
-            if [ "${{ matrix.wayland }}" = true ]; then
+            if [ "$WAYLAND" = true ]; then
               apt-get install -y libei-dev libportal-dev
             fi
           }
+          installed=
           for i in 1 2 3; do
-            if install_tools >> "$GITHUB_WORKSPACE/install.log" 2>&1; then
-              exit 0
+            if install_tools >> /w/install.log 2>&1; then
+              installed=yes
+              break
             fi
             echo "installing the build tools failed (attempt $i of 3)"
             sleep 60
           done
-          tail -n 40 "$GITHUB_WORKSPACE/install.log"
-          cp "$GITHUB_WORKSPACE/install.log" "$GITHUB_WORKSPACE/build.log"
-          exit 1
+          if [ -z "$installed" ]; then
+            tail -n 40 /w/install.log
+            cp /w/install.log /w/build.log
+            exit 1
+          fi
 
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.prepare.outputs.ref }}
-          path: qvkvm
-          submodules: recursive
-          set-safe-directory: ${{ github.workspace }}
-
-      # the commit and its time, built into the GUI for its update check
-      - name: Write the build id
-        shell: bash
-        run: printf '%s\n' "$BUILD_ID" > qvkvm/build_id
-        env:
-          BUILD_ID: ${{ needs.prepare.outputs.build_id }}
-
-      - name: Build the package
-        run: |
-          cd qvkvm
+          cd /w/qvkvm
           cp -r dist/debian debian
           # the package version is the one in cmake/Version.cmake
           sed -i "1s/([^)]*)/($VERSION)/" debian/changelog
           sed -i -e 's/QVKVM_VERSION_DESC=git/QVKVM_VERSION_DESC=release/' debian/rules
-          if [ "${{ matrix.wayland }}" = true ]; then
+          if [ "$WAYLAND" = true ]; then
             sed -i -e 's/-DQVKVM_BUILD_LIBEI=0/-DQVKVM_BUILD_LIBEI=1/' debian/rules
           fi
-          debuild -us -uc 2>&1 | tee -a "$GITHUB_WORKSPACE/build.log"
+          debuild -us -uc 2>&1 | tee -a /w/build.log
 
-          mkdir -p "$GITHUB_WORKSPACE/out"
+          mkdir -p /w/out
           # one package per distribution, so their names must differ
           untested=
-          [ "${{ matrix.tested }}" = true ] || untested=_UNTESTED
+          [ "$TESTED" = true ] || untested=_UNTESTED
           for f in ../qvkvm_*_amd64.deb; do
-            mv "$f" "$GITHUB_WORKSPACE/out/Quantum_vKVM-${VERSION}${untested}-${{ matrix.name }}-x64.deb"
+            mv "$f" "/w/out/Quantum_vKVM-${VERSION}${untested}-${NAME}-x64.deb"
           done
-          ls -l "$GITHUB_WORKSPACE/out"
+          ls -l /w/out
+          EOF
+          docker run --rm -v "$GITHUB_WORKSPACE:/w" \
+              -e VERSION -e WAYLAND -e TESTED -e NAME -e DEBIAN_FRONTEND \
+              build-image bash -eo pipefail /w/build-deb.sh
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
+          WAYLAND: ${{ matrix.wayland }}
+          TESTED: ${{ matrix.tested }}
+          NAME: ${{ matrix.name }}
 
       - uses: actions/upload-artifact@v7
         with:
