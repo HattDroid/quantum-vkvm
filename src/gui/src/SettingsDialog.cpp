@@ -54,6 +54,7 @@ SettingsDialog::SettingsDialog(QWidget* parent, AppConfig& config) :
     ui_->m_pCheckBoxAutoStart->setChecked(app_config_.getAutoStart());
     ui_->m_pCheckBoxMinimizeToTray->setChecked(app_config_.getMinimizeToTray());
     ui_->m_pCheckBoxMirrorSelection->setChecked(app_config_.getMirrorSelection());
+    ui_->m_pCheckBoxCheckForUpdates->setChecked(app_config_.getCheckForUpdates());
 #if defined(Q_OS_WIN)
     // windows has no selection to fill
     ui_->m_pCheckBoxMirrorSelection->hide();
@@ -104,6 +105,7 @@ void SettingsDialog::accept()
     app_config_.setAutoStart(ui_->m_pCheckBoxAutoStart->isChecked());
     app_config_.setMinimizeToTray(ui_->m_pCheckBoxMinimizeToTray->isChecked());
     app_config_.setMirrorSelection(ui_->m_pCheckBoxMirrorSelection->isChecked());
+    app_config_.setCheckForUpdates(ui_->m_pCheckBoxCheckForUpdates->isChecked());
     app_config_.saveSettings();
     QDialog::accept();
 }

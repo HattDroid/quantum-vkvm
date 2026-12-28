@@ -46,6 +46,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <fstream>
+#include <functional>
 
 namespace qvkvm {
 
@@ -435,10 +436,13 @@ Client::sendClipboard(ClipboardID id)
         }
 
         // save and send data if different or not yet sent
-        if (!m_sentClipboard[id] || data != m_dataClipboard[id]) {
+        const std::size_t hash = std::hash<std::string>{}(data);
+        if (!m_sentClipboard[id] || data.size() != m_sizeClipboard[id] ||
+                hash != m_hashClipboard[id]) {
             m_sentClipboard[id] = true;
-            m_dataClipboard[id] = std::move(data);
-            m_server->onClipboardChanged(id, m_dataClipboard[id]);
+            m_sizeClipboard[id] = data.size();
+            m_hashClipboard[id] = hash;
+            m_server->onClipboardChanged(id, data);
         }
     }
 }

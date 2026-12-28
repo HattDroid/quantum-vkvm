@@ -78,6 +78,7 @@ jobs:
       ref: ${{ steps.ref.outputs.ref }}
       tag: ${{ steps.ref.outputs.tag }}
       version: ${{ steps.version.outputs.version }}
+      build_id: ${{ steps.build_id.outputs.build_id }}
     steps:
       - id: ref
         run: |
@@ -94,6 +95,10 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ steps.ref.outputs.ref }}
+
+      # the commit and its time: the GUI's update check compares them
+      - id: build_id
+        run: echo "build_id=$(git log -1 --format='%H %ct')" >> "$GITHUB_OUTPUT"
 
       - id: version
         run: |
@@ -117,6 +122,13 @@ jobs:
           ref: ${{ needs.prepare.outputs.ref }}
           path: qvkvm
           submodules: recursive
+
+      # the commit and its time, built into the GUI for its update check
+      - name: Write the build id
+        shell: bash
+        run: printf '%s\n' "$BUILD_ID" > qvkvm/build_id
+        env:
+          BUILD_ID: ${{ needs.prepare.outputs.build_id }}
 
       - name: Download Bonjour SDK-like
         id: bonjour
@@ -275,6 +287,13 @@ jobs:
           submodules: recursive
           set-safe-directory: ${{ github.workspace }}
 
+      # the commit and its time, built into the GUI for its update check
+      - name: Write the build id
+        shell: bash
+        run: printf '%s\n' "$BUILD_ID" > qvkvm/build_id
+        env:
+          BUILD_ID: ${{ needs.prepare.outputs.build_id }}
+
       - name: Build the package
         run: |
           cd qvkvm
@@ -365,6 +384,13 @@ jobs:
           path: qvkvm
           submodules: recursive
           set-safe-directory: ${{ github.workspace }}
+
+      # the commit and its time, built into the GUI for its update check
+      - name: Write the build id
+        shell: bash
+        run: printf '%s\n' "$BUILD_ID" > qvkvm/build_id
+        env:
+          BUILD_ID: ${{ needs.prepare.outputs.build_id }}
 
       - name: Install the build dependencies
         run: |
@@ -458,6 +484,13 @@ jobs:
           ref: ${{ needs.prepare.outputs.ref }}
           path: qvkvm
           submodules: recursive
+
+      # the commit and its time, built into the GUI for its update check
+      - name: Write the build id
+        shell: bash
+        run: printf '%s\n' "$BUILD_ID" > qvkvm/build_id
+        env:
+          BUILD_ID: ${{ needs.prepare.outputs.build_id }}
 
       # one OpenSSL for both Intel and Apple Silicon, cached; the test builds
       # on master keep the same cache, which every tag's release can use
@@ -664,3 +697,65 @@ jobs:
             echo "uploading ${f#release/}"
             gh release upload "$TAG" "$f" --clobber --repo "$GITHUB_REPOSITORY"
           done < order.txt
+
+  # update.json, for the GUI's update check: the release's version, commit and
+  # the SHA-256 of each file, signed with the release key (the "Release"
+  # environment's RELEASE_SIGNING_KEY) as update.json.sig. Only for a whole
+  # release: a run by hand that only adds files leaves it as it is.
+  sign:
+    name: Sign the update information
+    needs: [ prepare, publish ]
+    if: ${{ !cancelled() && needs.publish.result == 'success' && (github.event_name == 'push' || inputs.replace) }}
+    runs-on: ubuntu-latest
+    environment: Release
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      TAG: ${{ needs.prepare.outputs.tag }}
+      BUILD_ID: ${{ needs.prepare.outputs.build_id }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      # only the public key the GUI checks with
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.prepare.outputs.ref }}
+          sparse-checkout: src/gui/res/update-key.pem
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: release-*
+          path: release
+          merge-multiple: true
+
+      - name: Write and sign update.json
+        run: |
+          python3 - <<'EOF'
+          import glob, hashlib, json, os
+          files = {}
+          for path in sorted(glob.glob('release/Quantum_vKVM-*')):
+              digest = hashlib.sha256()
+              with open(path, 'rb') as f:
+                  for chunk in iter(lambda: f.read(1 << 20), b''):
+                      digest.update(chunk)
+              files[os.path.basename(path)] = digest.hexdigest()
+          commit, time = os.environ['BUILD_ID'].split()
+          with open('update.json', 'w') as f:
+              json.dump({'version': os.environ['VERSION'], 'commit': commit,
+                         'time': int(time), 'files': files}, f, indent=1, sort_keys=True)
+          EOF
+          cat update.json
+          (
+            umask 077
+            printf '%s\n' "$SIGNING_KEY" > "$RUNNER_TEMP/release.key"
+          )
+          openssl pkeyutl -sign -inkey "$RUNNER_TEMP/release.key" -rawin -in update.json -out update.json.sig
+          rm -f "$RUNNER_TEMP/release.key"
+          # with the key the GUI has: a wrong secret fails here, not in the GUI
+          openssl pkeyutl -verify -pubin -inkey src/gui/res/update-key.pem -rawin -in update.json -sigfile update.json.sig
+        env:
+          SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+
+      - name: Upload update.json
+        run: gh release upload "$TAG" update.json update.json.sig --clobber --repo "$GITHUB_REPOSITORY"

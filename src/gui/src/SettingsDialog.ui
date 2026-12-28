@@ -143,6 +143,16 @@
         </property>
        </widget>
       </item>
+      <item row="7" column="0" colspan="2">
+       <widget class="QCheckBox" name="m_pCheckBoxCheckForUpdates">
+        <property name="text">
+         <string>Check for &amp;updates once a day</string>
+        </property>
+        <property name="toolTip">
+         <string>Asks GitHub whether a newer release exists. The Windows installed version then installs it; the others show a link to it.</string>
+        </property>
+       </widget>
+      </item>
      </layout>
     </widget>
    </item>
@@ -351,6 +361,7 @@
   <tabstop>m_pCheckBoxAutoHide</tabstop>
   <tabstop>m_pCheckBoxAutoStart</tabstop>
   <tabstop>m_pCheckBoxMirrorSelection</tabstop>
+  <tabstop>m_pCheckBoxCheckForUpdates</tabstop>
   <tabstop>m_pSpinBoxPort</tabstop>
   <tabstop>m_pLineEditInterface</tabstop>
   <tabstop>m_pCheckBoxEnableCrypto</tabstop>

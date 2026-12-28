@@ -21,6 +21,21 @@ if((NOT DEFINED QVKVM_VERSION_DESC) OR (QVKVM_VERSION_DESC STREQUAL git))
     endif()
 endif()
 
+# the commit a release is built from and that commit's time (seconds since
+# 1970), for the GUI's update check. The release workflow writes them to
+# build_id at the top of the source tree, which also reaches the builds made
+# from a source archive. Without it the GUI doesn't check for updates.
+set(QVKVM_BUILD_COMMIT "")
+set(QVKVM_BUILD_COMMIT_TIME 0)
+if (EXISTS "${CMAKE_SOURCE_DIR}/build_id")
+    file(STRINGS "${CMAKE_SOURCE_DIR}/build_id" _qvkvm_build_id LIMIT_COUNT 1)
+    if (_qvkvm_build_id MATCHES "^([0-9a-f]+) ([0-9]+)$")
+        set(QVKVM_BUILD_COMMIT "${CMAKE_MATCH_1}")
+        set(QVKVM_BUILD_COMMIT_TIME "${CMAKE_MATCH_2}")
+        message(STATUS "Built from commit ${QVKVM_BUILD_COMMIT}")
+    endif()
+endif()
+
 string(TIMESTAMP QVKVM_BUILD_DATE "%Y%m%d" UTC)
 string(TIMESTAMP QVKVM_BUILD_TIME "%H%M" UTC)
 

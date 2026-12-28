@@ -51,6 +51,7 @@ set(GUI_SOURCE_FILES
     src/SetupWizard.cpp
     src/SslCertificate.cpp
     src/TrashScreenWidget.cpp
+    src/Updater.cpp
     src/ZeroconfBrowser.cpp
     src/ZeroconfRegister.cpp
     src/ZeroconfServer.cpp
@@ -88,6 +89,7 @@ set(GUI_HEADER_FILES
     src/SetupWizard.h
     src/SslCertificate.h
     src/TrashScreenWidget.h
+    src/Updater.h
     src/ZeroconfBrowser.h
     src/ZeroconfRecord.h
     src/ZeroconfRegister.h
@@ -172,6 +174,12 @@ if (WIN32)
     set_property(SOURCE res/win/QuantumvKVM.rc PROPERTY COMPILE_FLAGS /nologo)
     set_property(SOURCE res/win/QuantumvKVM.rc PROPERTY COMPILE_DEFINITIONS ${QVKVM_VERSION_DEFINITIONS})
 endif()
+
+# the commit this build is from, for the update check: only this file gets
+# it, so a new commit doesn't recompile the whole GUI
+set_property(SOURCE src/Updater.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+    "QVKVM_BUILD_COMMIT=\"${QVKVM_BUILD_COMMIT}\""
+    QVKVM_BUILD_COMMIT_TIME=${QVKVM_BUILD_COMMIT_TIME})
 
 add_executable (qvkvm WIN32
     ${GUI_COMMON_SOURCE_FILES}

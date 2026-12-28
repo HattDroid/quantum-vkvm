@@ -29,6 +29,7 @@
 #include "QUtility.h"
 #include "SslCertificate.h"
 #include "OldConfigImport.h"
+#include "Updater.h"
 #include "base/String.h"
 #include "common/DataDirectories.h"
 #include "net/FingerprintDatabase.h"
@@ -145,6 +146,7 @@ MainWindow::MainWindow(QSettings& settings, AppConfig& appConfig) :
     createMenuBar();
     loadSettings();
     initConnections();
+    setupUpdater();
 
     ui_->m_pLabelScreenName->setText(getScreenName());
     ui_->m_pLabelIpAddresses->setText(getIPAddresses());
@@ -222,6 +224,12 @@ MainWindow::~MainWindow()
 void MainWindow::open()
 {
     createTrayIcon();
+    connect(m_pTrayIcon, &QSystemTrayIcon::messageClicked, this, []() {
+        QDesktopServices::openUrl(QUrl(Updater::releasePage()));
+    });
+    if (appConfig().getCheckForUpdates()) {
+        updater_->start();
+    }
 
     if (appConfig().getAutoHide()) {
         hide();
@@ -241,6 +249,44 @@ void MainWindow::open()
         start_cmd_app();
         m_SuppressEmptyServerWarning = false;
     }
+}
+
+void MainWindow::setupUpdater()
+{
+    updater_ = new Updater(m_Settings, this);
+    connect(updater_, &Updater::logInfo, this, &MainWindow::appendLogInfo);
+    connect(updater_, &Updater::logError, this, &MainWindow::appendLogError);
+
+    update_label_ = new QLabel(this);
+    update_label_->setTextFormat(Qt::RichText);
+    update_label_->setOpenExternalLinks(true);
+    update_label_->hide();
+    // after the status text, before the spacer
+    ui_->horizontalLayout->insertWidget(2, update_label_);
+
+    connect(updater_, &Updater::updateAvailable, this, [this](const QString& label) {
+        update_label_->setText(tr("<a href=\"%1\">Quantum vKVM %2 is available</a>")
+                                   .arg(Updater::releasePage(), label.toHtmlEscaped()));
+        update_label_->show();
+        // once per release, not every day
+        if (update_notified_ != label && m_pTrayIcon && QSystemTrayIcon::supportsMessages()) {
+            update_notified_ = label;
+            m_pTrayIcon->showMessage(tr("Quantum vKVM update"),
+                                     tr("Quantum vKVM %1 is available. Click to open its page.")
+                                         .arg(label));
+        }
+    });
+    connect(updater_, &Updater::installing, this, [this](const QString& label) {
+        if (m_pTrayIcon && QSystemTrayIcon::supportsMessages()) {
+            m_pTrayIcon->showMessage(tr("Quantum vKVM update"),
+                                     tr("Installing Quantum vKVM %1. It stops and starts "
+                                        "again when done.").arg(label));
+        }
+    });
+    connect(updater_, &Updater::checkResult, this, [this](const QString& message) {
+        QMessageBox::information(this, tr("Quantum vKVM"), message);
+    });
+    connect(check_updates_action_, &QAction::triggered, updater_, &Updater::checkNow);
 }
 
 void MainWindow::setStatus(const QString &status)
@@ -284,6 +330,7 @@ void MainWindow::retranslateMenuBar()
     main_menu_->setTitle(tr("&Window"));
 #endif
     import_action_->setText(tr("&Import from InputLeap or Barrier..."));
+    check_updates_action_->setText(tr("Check for &updates"));
 
 }
 
@@ -293,6 +340,7 @@ void MainWindow::createMenuBar()
     main_menu_ = new QMenu("", m_pMenuBar);
     m_pMenuHelp = new QMenu("", m_pMenuBar);
     import_action_ = new QAction(this);
+    check_updates_action_ = new QAction(this);
     connect(import_action_, &QAction::triggered, this, &MainWindow::import_old_settings);
     retranslateMenuBar();
 
@@ -315,6 +363,7 @@ void MainWindow::createMenuBar()
 #endif
     main_menu_->addSeparator();
     main_menu_->addAction(ui_->m_pActionQuit);
+    m_pMenuHelp->addAction(check_updates_action_);
     m_pMenuHelp->addAction(ui_->m_pActionAbout);
 
 #ifdef Q_OS_DARWIN
@@ -1302,8 +1351,14 @@ void MainWindow::on_m_pActionSettings_triggered()
 {
     auto dialog = std::make_unique<SettingsDialog>(this, appConfig());
     connect(dialog.get(), &SettingsDialog::requestLanguageChange, this, &MainWindow::requestLanguageChange);
-    if (dialog.get()->exec() == QDialog::Accepted)
+    if (dialog.get()->exec() == QDialog::Accepted) {
         updateSSLFingerprint();
+        if (appConfig().getCheckForUpdates()) {
+            updater_->start();
+        } else {
+            updater_->stop();
+        }
+    }
     disconnect(dialog.get(), &SettingsDialog::requestLanguageChange, this, &MainWindow::requestLanguageChange);
 }
 

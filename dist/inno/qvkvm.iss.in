@@ -76,6 +76,8 @@ Filename: {sys}\sc.exe; Parameters: "config {#MyAppServiceName} binPath= ""\""{a
 Filename: {sys}\sc.exe; Parameters: "description {#MyAppServiceName} ""{#MyAppServiceDesc}"""; Flags: runhidden
 Filename: {sys}\sc.exe; Parameters: "start {#MyAppServiceName}"; Flags: runhidden
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
+; an update started by the GUI (/UPDATE=1): setup stopped the GUI, start it again for the user
+Filename: "{app}\{#MyAppExeName}"; Flags: nowait runasoriginaluser; Check: IsGuiUpdate
 
 [InstallDelete]
 ; shortcuts left by an InputLeap install
@@ -93,6 +95,12 @@ Filename: {sys}\netsh.exe; Parameters: "advfirewall firewall delete rule name=""
 [Code]
 var
   PreviousAppDir: String;
+
+// run silently by the GUI's update check, which wants the GUI back afterwards
+function IsGuiUpdate(): Boolean;
+begin
+  Result := WizardSilent() and (ExpandConstant('{param:update|0}') = '1');
+end;
 
 function OldAppDir(Param: String): String;
 begin

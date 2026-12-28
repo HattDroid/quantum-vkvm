@@ -55,6 +55,8 @@ class QuantumvKVMApplication;
 class SetupWizard;
 class ZeroconfService;
 class SslCertificate;
+class Updater;
+class QLabel;
 
 namespace Ui
 {
@@ -204,6 +206,14 @@ public slots:
         LogWindow *m_pLogWindow;
 
         bool m_fingerprint_expanded = false;
+
+        // update checks (Updater.h): the menu item, and the line shown
+        // next to the status when a newer release exists
+        void setupUpdater();
+        Updater* updater_ = nullptr;
+        QAction* check_updates_action_ = nullptr;
+        QLabel* update_label_ = nullptr;
+        QString update_notified_;
 
 private slots:
     void on_m_pCheckBoxAutoConfig_toggled(bool checked);

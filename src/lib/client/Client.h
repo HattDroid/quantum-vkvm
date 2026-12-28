@@ -211,7 +211,10 @@ private:
     bool m_ownClipboard[kClipboardEnd];
     bool m_sentClipboard[kClipboardEnd];
     IClipboard::Time m_timeClipboard[kClipboardEnd];
-    std::string m_dataClipboard[kClipboardEnd];
+    // size and hash of the last marshalled clipboard sent, to see whether
+    // it changed without keeping a copy (a bitmap can be tens of MB)
+    std::size_t m_sizeClipboard[kClipboardEnd] = {};
+    std::size_t m_hashClipboard[kClipboardEnd] = {};
     IEventQueue* m_events;
     std::size_t m_expectedFileSize = 0;
     std::string m_receivedFileData;
