@@ -294,7 +294,7 @@ jobs:
   # untested platforms: their failure does not fail the run
   macos:
     name: macOS
-    runs-on: macos-15-intel
+    runs-on: macos-15
     continue-on-error: true
     defaults:
       run:
@@ -312,7 +312,7 @@ jobs:
         with:
           version: '6.8.*'
           cache: true
-          cache-key-prefix: macos-15-intel-Qt6.8
+          cache-key-prefix: macos-15-Qt6.8
 
       # ninja from its release: Homebrew no longer ships packages for Intel
       # Macs and built it (and its dependencies) from source on every run

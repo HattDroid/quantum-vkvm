@@ -479,7 +479,11 @@ jobs:
     name: macOS
     needs: prepare
     if: github.event_name == 'push' || inputs.macos
-    runs-on: macos-15-intel
+    # Apple Silicon: GitHub has many more of these than Intel Macs, which were
+    # once all busy and the job never started. it still builds for both.
+    runs-on: macos-15
+    # optional: a failed or missing macOS build never stops the release, and
+    # the release is published without its disk image
     continue-on-error: true
     defaults:
       run:
@@ -496,10 +500,10 @@ jobs:
         with:
           version: '6.8.*'
           cache: true
-          cache-key-prefix: macos-15-intel-Qt6.8
+          cache-key-prefix: macos-15-Qt6.8
 
-      # ninja from its release: Homebrew no longer ships packages for Intel
-      # Macs and built it (and its dependencies) from source on every run
+      # ninja from its release (a universal program), checked, instead of
+      # Homebrew, which builds it from source on Intel Macs
       - name: Install ninja
         run: |
           mkdir -p "$HOME/bin"
