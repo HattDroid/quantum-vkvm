@@ -44,8 +44,6 @@ public:
 
     void updateActiveSession();
 
-    std::string getActiveDesktopName();
-
 private:
     BOOL nextProcessEntry(HANDLE snapshot, LPPROCESSENTRY32 entry);
 

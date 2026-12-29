@@ -1232,7 +1232,7 @@ void MainWindow::updateZeroconfService()
     }
 }
 
-void MainWindow::serverDetected(const QString name)
+void MainWindow::serverDetected(const QString& name)
 {
     if (ui_->m_pComboServerList->findText(name) == -1) {
         // Note: the first added item triggers startQuantumvKVM
@@ -1362,7 +1362,7 @@ void MainWindow::on_m_pActionSettings_triggered()
     disconnect(dialog.get(), &SettingsDialog::requestLanguageChange, this, &MainWindow::requestLanguageChange);
 }
 
-void MainWindow::autoAddScreen(const QString name)
+void MainWindow::autoAddScreen(const QString& name)
 {
     if (!m_ServerConfig.ignoreAutoConfigClient()) {
         int r = m_ServerConfig.autoAddScreen(name);
@@ -1475,7 +1475,7 @@ bool MainWindow::ensureServiceRunning()
     return true;
 }
 
-bool MainWindow::isServiceRunning(QString name)
+bool MainWindow::isServiceRunning(const QString& name)
 {
     SC_HANDLE hSCManager;
     hSCManager = OpenSCManager(nullptr, nullptr, SC_MANAGER_CONNECT);
@@ -1567,7 +1567,7 @@ void MainWindow::promptAutoConfig()
     m_AppConfig->setAutoConfigPrompted(true);
 }
 
-void MainWindow::comboServerList_currentIndexChanged(QString )
+void MainWindow::comboServerList_currentIndexChanged(const QString&)
 {
     if (ui_->m_pComboServerList->count() != 0) {
         restart_cmd_app();

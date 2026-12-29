@@ -72,7 +72,6 @@ public:
         ~CellEdge();
 
         Interval getInterval() const;
-        void setName(const std::string& newName);
         std::string getName() const;
         EDirection getSide() const;
         bool overlaps(const CellEdge&) const;
@@ -89,7 +88,6 @@ public:
 
         // compares side and interval
         bool            operator==(const CellEdge&) const;
-        bool            operator!=(const CellEdge&) const;
 
     private:
         void init(const std::string& name, EDirection side, const Interval&);
@@ -101,17 +99,6 @@ public:
     };
 
 private:
-    class Name {
-    public:
-        Name(Config*, const std::string& name);
-
-        bool operator==(const std::string& name) const;
-
-    private:
-        Config* m_config;
-        std::string m_name;
-    };
-
     class Cell {
     private:
         typedef std::map<CellEdge, CellEdge> EdgeLinks;
@@ -120,19 +107,12 @@ private:
         typedef EdgeLinks::const_iterator const_iterator;
 
         bool add(const CellEdge& src, const CellEdge& dst);
-        void remove(EDirection side);
-        void remove(EDirection side, float position);
-        void remove(const Name& destinationName);
-        void rename(const Name& oldName, const std::string& newName);
 
         bool hasEdge(const CellEdge&) const;
         bool overlaps(const CellEdge&) const;
 
         bool getLink(EDirection side, float position,
                             const CellEdge*& src, const CellEdge*& dst) const;
-
-        bool            operator==(const Cell&) const;
-        bool            operator!=(const Cell&) const;
 
         const_iterator begin() const;
         const_iterator end() const;
@@ -149,7 +129,6 @@ private:
 public:
     typedef Cell::const_iterator link_const_iterator;
     typedef CellMap::const_iterator internal_const_iterator;
-    typedef NameMap::const_iterator all_const_iterator;
     class const_iterator : std::iterator_traits<Config> {
     public:
         explicit const_iterator() : m_i() { }
@@ -191,27 +170,6 @@ public:
     */
     bool addScreen(const std::string& name);
 
-    //! Rename screen
-    /*!
-    Renames a screen.  All references to the name are updated.
-    Returns true iff successful.
-    */
-    bool renameScreen(const std::string& oldName, const std::string& newName);
-
-    //! Remove screen
-    /*!
-    Removes a screen.  This also removes aliases for the screen and
-    disconnects any connections to the screen.  \c name may be an
-    alias.
-    */
-    void removeScreen(const std::string& name);
-
-    //! Remove all screens
-    /*!
-    Removes all screens, aliases, and connections.
-    */
-    void removeAllScreens();
-
     //! Add alias
     /*!
     Adds an alias for a screen name.  An alias can be used
@@ -220,26 +178,6 @@ public:
     name is unknown, otherwise returns true.
     */
     bool addAlias(const std::string& canonical, const std::string& alias);
-
-    //! Remove alias
-    /*!
-    Removes an alias for a screen name.  It returns false if the
-    alias is unknown or a canonical name, otherwise returns true.
-    */
-    bool removeAlias(const std::string& alias);
-
-    //! Remove aliases
-    /*!
-    Removes all aliases for a canonical screen name.  It returns false
-    if the canonical name is unknown, otherwise returns true.
-    */
-    bool removeAliases(const std::string& canonical);
-
-    //! Remove all aliases
-    /*!
-    This removes all aliases but not the screens.
-    */
-    void removeAllAliases();
 
     //! Connect screens
     /*!
@@ -260,21 +198,6 @@ public:
     bool connect(const std::string& srcName, EDirection srcSide, float srcStart, float srcEnd,
                  const std::string& dstName, float dstStart, float dstEnd);
 
-    //! Disconnect screens
-    /*!
-    Removes all connections created by connect() on side \c srcSide.
-    Returns false if \c srcName is unknown.
-    */
-    bool disconnect(const std::string& srcName, EDirection srcSide);
-
-    //! Disconnect screens
-    /*!
-    Removes the connections created by connect() on side \c srcSide
-    covering position \c position.  Returns false if \c srcName is
-    unknown.
-    */
-    bool disconnect(const std::string& srcName, EDirection srcSide, float position);
-
     //! Set server address
     /*!
     Set the server listen addresses.  There is no default address so
@@ -289,21 +212,6 @@ public:
     is a known screen.
     */
     bool addOption(const std::string& name, OptionID option, OptionValue value);
-
-    //! Remove a screen option
-    /*!
-    Removes an option and its value from the named screen.  Does
-    nothing if the option doesn't exist on the screen.  Returns true
-    iff \c name is a known screen.
-    */
-    bool removeOption(const std::string& name, OptionID option);
-
-    //! Remove a screen options
-    /*!
-    Removes all options and values from the named screen.  Returns true
-    iff \c name is a known screen.
-    */
-    bool removeOptions(const std::string& name);
 
     // Note, that the list of rules may be modified
     virtual std::vector<InputFilter::Rule>& get_input_filter_rules()
@@ -325,11 +233,6 @@ public:
     const_iterator begin() const;
     //! Get ending (canonical) screen name iterator
     const_iterator end() const;
-
-    //! Get beginning screen name iterator
-    all_const_iterator beginAll() const;
-    //! Get ending screen name iterator
-    all_const_iterator endAll() const;
 
     //! Test for screen name
     /*!
@@ -398,11 +301,6 @@ public:
     */
     bool hasLockToScreenAction() const;
 
-    //! Compare configurations
-    bool                operator==(const Config&) const;
-    //! Compare configurations
-    bool                operator!=(const Config&) const;
-
     //! Read configuration
     /*!
     Reads a configuration from a context.  Throws XConfigRead on error
@@ -417,24 +315,11 @@ public:
     friend std::istream&
                         operator>>(std::istream&, Config&);
 
-    //! Write configuration
-    /*!
-    Writes a configuration to a stream.
-    */
-    friend std::ostream&
-                        operator<<(std::ostream&, const Config&);
-
     //! Get direction name
     /*!
     Returns the name of a direction (for debugging).
     */
     static const char* dirName(EDirection);
-
-    //! Get interval as string
-    /*!
-    Returns an interval as a parseable string.
-    */
-    static std::string formatInterval(const Interval&);
 
     //@}
 
@@ -452,9 +337,6 @@ private:
                      const std::vector<std::string>& args, InputFilter::Rule&, bool activate);
 
     void parseScreens(ConfigReadContext&, const std::string&, std::set<std::string>& screens) const;
-
-    static const char* getOptionName(OptionID);
-    static std::string getOptionValue(OptionID, OptionValue);
 
 private:
     CellMap m_map;

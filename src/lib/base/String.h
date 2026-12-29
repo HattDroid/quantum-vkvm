@@ -66,18 +66,6 @@ QVKVM_STRING_PRINTF_CHECK
 std::string sprintf(const char* fmt, ...);
 #undef QVKVM_STRING_PRINTF_CHECK
 
-//! Find and replace all
-/*!
-Finds \c find inside \c subject and replaces it with \c replace
-*/
-void findReplaceAll(std::string& subject, const std::string& find, const std::string& replace);
-
-//! Remove file extension
-/*!
-Finds the last dot and remove all characters from the dot to the end
-*/
-std::string removeFileExt(std::string filename);
-
 //! Convert into hexdecimal
 /*!
 Convert each character in \c subject into hexdecimal form with \c width
@@ -93,29 +81,11 @@ Convert each character in \c subject to uppercase
 */
 void uppercase(std::string& subject);
 
-//! Remove all specific char in suject
-/*!
-Remove all specific \c c in \c suject
-*/
-void removeChar(std::string& subject, const char c);
-
-//! Convert a size type to a string
-/*!
-Convert an size type to a string
-*/
-std::string sizeTypeToString(size_t n);
-
 //! Convert a string to a size type
 /*!
 Convert an a \c string to an size type
 */
-size_t stringToSizeType(std::string string);
-
-//! Split a string into substrings
-/*!
-Split a \c string that separated by a \c c into substrings
-*/
-std::vector<std::string> splitString(std::string string, const char c);
+size_t stringToSizeType(const std::string& string);
 
 //! Case-insensitive comparisons
 /*!

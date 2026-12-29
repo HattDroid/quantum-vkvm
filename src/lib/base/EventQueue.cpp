@@ -253,7 +253,6 @@ EventQueueTimer* EventQueue::newTimer(double duration, const EventTarget* target
         target = timer;
     }
     std::lock_guard<std::mutex> lock(mutex_);
-    m_timers.insert(timer);
     // initial duration is requested duration plus whatever's on
     // the clock currently because the latter will be subtracted
     // the next time we check for timers.
@@ -271,7 +270,6 @@ EventQueueTimer* EventQueue::newOneShotTimer(double duration, const EventTarget*
         target = timer;
     }
     std::lock_guard<std::mutex> lock(mutex_);
-    m_timers.insert(timer);
     // initial duration is requested duration plus whatever's on
     // the clock currently because the latter will be subtracted
     // the next time we check for timers.
@@ -290,10 +288,6 @@ EventQueue::deleteTimer(EventQueueTimer* timer)
                 m_timerQueue.erase(index);
                 break;
             }
-        }
-        auto index = m_timers.find(timer);
-        if (index != m_timers.end()) {
-            m_timers.erase(index);
         }
     }
     delete timer;

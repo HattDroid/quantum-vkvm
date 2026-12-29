@@ -116,11 +116,13 @@ void ClientListener::handle_client_connecting()
         return;
     }
 
-    // with the handshake timeout below, this bounds the sockets anyone who
-    // can reach the port can hold open (a real client is accepted at once)
+    // with the handshake and hello timeouts, this bounds the connections
+    // anyone who can reach the port can hold open: those still in the secure
+    // handshake plus those accepted but not yet past the hello (a real
+    // client is through both at once)
     static const std::size_t kMaxPendingConnections = 64;
-    if (accept_timers_.size() >= kMaxPendingConnections) {
-        LOG_WARN("too many connections waiting for the secure handshake, dropping a new one");
+    if (accept_timers_.size() + m_newClients.size() >= kMaxPendingConnections) {
+        LOG_WARN("too many connections waiting for the handshake, dropping a new one");
         return;
     }
 

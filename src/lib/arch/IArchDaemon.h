@@ -101,16 +101,6 @@ public:
     */
     virtual int daemonize(const char* name, DaemonFunc func) = 0;
 
-    //! Check if user has permission to install the daemon
-    /*!
-    Returns true iff the caller has permission to install or
-    uninstall the daemon.  Note that even if this method returns
-    true it's possible that installing/uninstalling the service
-    may still fail.  This method ignores whether or not the
-    service is already installed.
-    */
-    virtual bool canInstallDaemon(const char* name) = 0;
-
     //! Check if the daemon is installed
     /*!
     Returns true iff the daemon is installed.

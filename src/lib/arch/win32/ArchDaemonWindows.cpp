@@ -253,26 +253,6 @@ ArchDaemonWindows::daemonize(const char* name, DaemonFunc func)
 }
 
 bool
-ArchDaemonWindows::canInstallDaemon(const char* /*name*/)
-{
-    // check if we can open service manager for write
-    SC_HANDLE mgr = OpenSCManager(nullptr, nullptr, GENERIC_WRITE);
-    if (mgr == nullptr) {
-        return false;
-    }
-    CloseServiceHandle(mgr);
-
-    // check if we can open the registry key
-    HKEY key = openNTServicesKey();
-    if (key == nullptr) {
-        return false;
-    }
-    ArchMiscWindows::closeKey(key);
-
-    return true;
-}
-
-bool
 ArchDaemonWindows::isDaemonInstalled(const char* name)
 {
     // open service manager

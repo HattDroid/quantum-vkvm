@@ -39,15 +39,4 @@ const char* fingerprint_type_to_string(FingerprintType type)
     return "invalid";
 }
 
-FingerprintType fingerprint_type_from_string(const std::string& type)
-{
-    if (type == "sha1") {
-        return FingerprintType::SHA1;
-    }
-    if (type == "sha256") {
-        return FingerprintType::SHA256;
-    }
-    return FingerprintType::INVALID;
-}
-
 } // namespace qvkvm

@@ -26,6 +26,7 @@
 
 #include <condition_variable>
 #include <map>
+#include <mutex>
 #include <vector>
 
 #define ARCH_TASKBAR ArchTaskBarWindows
@@ -82,10 +83,10 @@ private:
     void removeIconNoLock(UINT id);
     void handleIconMessage(IArchTaskBarReceiver*, LPARAM);
 
-    bool processDialogs(MSG*);
     LRESULT wndProc(HWND, UINT, WPARAM, LPARAM);
     static LRESULT CALLBACK
                         staticWndProc(HWND, UINT, WPARAM, LPARAM);
+    void start_thread();
     void threadMainLoop();
 
     HINSTANCE instanceWin32();
@@ -98,6 +99,9 @@ private:
     std::condition_variable cond_var_;
     bool m_ready;
     ArchThread m_thread;
+    // the thread and its window start with the first icon: most processes
+    // (all run by the GUI or the service, with --no-tray) never show one
+    std::once_flag thread_started_;
 
     // child thread data
     HWND m_hwnd;

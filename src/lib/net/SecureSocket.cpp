@@ -34,7 +34,10 @@
 #include <cstring>
 #include <cstdlib>
 #include <fstream>
+#include <map>
 #include <memory>
+#include <system_error>
+#include <utility>
 
 namespace qvkvm {
 
@@ -302,19 +305,106 @@ SecureSocket::isSecureReady()
     return m_secureReady;
 }
 
+namespace {
+
+// one context per role and security level, with the certificate loaded: one
+// used to be made, and the certificate file read and parsed, for every
+// connection (each client, each reconnect try).  a context is made again
+// when the certificate file changes.
+struct SharedContext {
+    SSL_CTX* context = nullptr;
+    qvkvm::fs::file_time_type cert_time{};
+    std::uintmax_t cert_size = 0;
+};
+
+std::mutex& shared_contexts_mutex()
+{
+    static std::mutex mutex;
+    return mutex;
+}
+
+// never freed: OpenSSL frees what is left at exit, and a socket destroyed
+// after this map would free its context twice
+std::map<std::pair<bool, int>, SharedContext>& shared_contexts()
+{
+    static auto* contexts = new std::map<std::pair<bool, int>, SharedContext>();
+    return *contexts;
+}
+
+} // namespace
+
 void
 SecureSocket::initSsl(bool server)
 {
     std::lock_guard<std::mutex> ssl_lock{ssl_mutex_};
 
+    // the context comes with the certificate, in load_certificates()
     m_ssl = std::make_unique<Ssl>();
-    initContext(server);
+    m_isServer = server;
 }
 
 bool SecureSocket::load_certificates(const qvkvm::fs::path& path)
 {
     std::lock_guard<std::mutex> ssl_lock{ssl_mutex_};
 
+    if (m_ssl->m_context != nullptr) {
+        SSL_CTX_free(m_ssl->m_context);
+        m_ssl->m_context = nullptr;
+    }
+
+    // the certificate file as it is now: a shared context loaded from this
+    // version of it can be used
+    std::error_code ec;
+    qvkvm::fs::file_time_type cert_time{};
+    std::uintmax_t cert_size = 0;
+    bool stamped = !path.empty() && qvkvm::fs::is_regular_file(path, ec) && !ec;
+    if (stamped) {
+        cert_time = qvkvm::fs::last_write_time(path, ec);
+        stamped = !ec;
+    }
+    if (stamped) {
+        cert_size = qvkvm::fs::file_size(path, ec);
+        stamped = !ec;
+    }
+
+    const auto key = std::make_pair(m_isServer, static_cast<int>(security_level_));
+    if (stamped) {
+        std::lock_guard<std::mutex> lock(shared_contexts_mutex());
+        const SharedContext& shared = shared_contexts()[key];
+        if (shared.context != nullptr && shared.cert_time == cert_time &&
+            shared.cert_size == cert_size) {
+            SSL_CTX_up_ref(shared.context);
+            m_ssl->m_context = shared.context;
+            return true;
+        }
+    }
+
+    // a new one.  it is used even without a certificate: a client can
+    // connect to a server that doesn't ask for one
+    m_ssl->m_context = new_context();
+    if (m_ssl->m_context == nullptr) {
+        return false;
+    }
+    if (!load_certificate_into(m_ssl->m_context, path)) {
+        return false;
+    }
+
+    if (stamped) {
+        std::lock_guard<std::mutex> lock(shared_contexts_mutex());
+        SharedContext& shared = shared_contexts()[key];
+        if (shared.context != nullptr) {
+            SSL_CTX_free(shared.context);
+        }
+        SSL_CTX_up_ref(m_ssl->m_context);
+        shared.context = m_ssl->m_context;
+        shared.cert_time = cert_time;
+        shared.cert_size = cert_size;
+    }
+    return true;
+}
+
+bool SecureSocket::load_certificate_into(SSL_CTX* context, const qvkvm::fs::path& path)
+{
     if (path.empty()) {
         showError("ssl certificate is not specified");
         return false;
@@ -327,19 +417,19 @@ bool SecureSocket::load_certificates(const qvkvm::fs::path& path)
     }
 
     int r = 0;
-    r = SSL_CTX_use_certificate_file(m_ssl->m_context, path.u8string().c_str(), SSL_FILETYPE_PEM);
+    r = SSL_CTX_use_certificate_file(context, path.u8string().c_str(), SSL_FILETYPE_PEM);
     if (r <= 0) {
         showError("could not use ssl certificate: " + path.u8string());
         return false;
     }
 
-    r = SSL_CTX_use_PrivateKey_file(m_ssl->m_context, path.u8string().c_str(), SSL_FILETYPE_PEM);
+    r = SSL_CTX_use_PrivateKey_file(context, path.u8string().c_str(), SSL_FILETYPE_PEM);
     if (r <= 0) {
         showError("could not use ssl private key: " + path.u8string());
         return false;
     }
 
-    r = SSL_CTX_check_private_key(m_ssl->m_context);
+    r = SSL_CTX_check_private_key(context);
     if (!r) {
         showError("could not verify ssl private key: " + path.u8string());
         return false;
@@ -353,55 +443,35 @@ static int cert_verify_ignore_callback(X509_STORE_CTX*, void*)
     return 1;
 }
 
-void
-SecureSocket::initContext(bool server)
+SSL_CTX* SecureSocket::new_context()
 {
-    // ssl_mutex_ is assumed to be acquired
-
-    SSL_library_init();
-
-    const SSL_METHOD* method;
-
-    // load & register all cryptos, etc.
-    OpenSSL_add_all_algorithms();
-
-    // load all error messages
-    SSL_load_error_strings();
-
+    // (OpenSSL 1.1.1 or later, see CMakeLists.txt, initializes itself: the
+    // SSL_library_init() and friends called here did nothing)
     if (CLOG->getFilter() >= kINFO) {
         showSecureLibInfo();
     }
 
-    // the highest TLS version both sides have (OpenSSL 1.1.1 or later is
-    // required, see CMakeLists.txt)
-    if (server) {
-        method = TLS_server_method();
-    }
-    else {
-        method = TLS_client_method();
-    }
-
-    // create new context from method
-    SSL_METHOD* m = const_cast<SSL_METHOD*>(method);
-    m_ssl->m_context = SSL_CTX_new(m);
+    // the highest TLS version both sides have
+    SSL_CTX* context = SSL_CTX_new(m_isServer ? TLS_server_method() : TLS_client_method());
 
     // (checked first: the options were set on a context that failed)
-    if (m_ssl->m_context == nullptr) {
+    if (context == nullptr) {
         showError("");
-        return;
+        return nullptr;
     }
 
     // TLS 1.2 at least: 1.0 and 1.1 are deprecated and weak (only SSLv3 was
     // refused). InputLeap and Barrier, with OpenSSL 1.0.2 or later, have 1.2.
-    SSL_CTX_set_min_proto_version(m_ssl->m_context, TLS1_2_VERSION);
+    SSL_CTX_set_min_proto_version(context, TLS1_2_VERSION);
 
     if (security_level_ == ConnectionSecurityLevel::ENCRYPTED_AUTHENTICATED) {
         // We want to ask for peer certificate, but not verify it. If we don't ask for peer
         // certificate, e.g. client won't send it.
-        SSL_CTX_set_verify(m_ssl->m_context, SSL_VERIFY_PEER | SSL_VERIFY_FAIL_IF_NO_PEER_CERT,
+        SSL_CTX_set_verify(context, SSL_VERIFY_PEER | SSL_VERIFY_FAIL_IF_NO_PEER_CERT,
                            nullptr);
-        SSL_CTX_set_cert_verify_callback(m_ssl->m_context, cert_verify_ignore_callback, nullptr);
+        SSL_CTX_set_cert_verify_callback(context, cert_verify_ignore_callback, nullptr);
     }
+    return context;
 }
 
 void

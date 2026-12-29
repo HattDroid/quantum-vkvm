@@ -47,7 +47,6 @@ namespace qvkvm {
 
 ArchMiscWindows::Dialogs* ArchMiscWindows::s_dialogs = nullptr;
 DWORD ArchMiscWindows::s_busyState = 0;
-ArchMiscWindows::STES_t ArchMiscWindows::s_stes = nullptr;
 HICON ArchMiscWindows::s_largeIcon = nullptr;
 HICON ArchMiscWindows::s_smallIcon = nullptr;
 HINSTANCE ArchMiscWindows::s_instanceWin32 = nullptr;
@@ -390,18 +389,6 @@ ArchMiscWindows::removeBusyState(DWORD busyModes)
 void
 ArchMiscWindows::setThreadExecutionState(DWORD busyModes)
 {
-    // look up function dynamically so we work on older systems
-    if (s_stes == nullptr) {
-        HINSTANCE kernel = LoadLibraryExA("kernel32.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
-        if (kernel != nullptr) {
-            s_stes = reinterpret_cast<STES_t>(GetProcAddress(kernel,
-                            "SetThreadExecutionState"));
-        }
-        if (s_stes == nullptr) {
-            s_stes = &ArchMiscWindows::dummySetThreadExecutionState;
-        }
-    }
-
     // convert to STES form
     EXECUTION_STATE state = 0;
     if ((busyModes & kSYSTEM) != 0) {
@@ -416,14 +403,7 @@ ArchMiscWindows::setThreadExecutionState(DWORD busyModes)
     state |= ES_CONTINUOUS;
 
     // do it
-    s_stes(state);
-}
-
-DWORD
-ArchMiscWindows::dummySetThreadExecutionState(DWORD)
-{
-    // do nothing
-    return 0;
+    SetThreadExecutionState(state);
 }
 
 void
@@ -432,18 +412,7 @@ ArchMiscWindows::wakeupDisplay()
     // We can't use ::setThreadExecutionState here because it sets
     // ES_CONTINUOUS, which we don't want.
 
-    if (s_stes == nullptr) {
-        HINSTANCE kernel = LoadLibraryExA("kernel32.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
-        if (kernel != nullptr) {
-            s_stes = reinterpret_cast<STES_t>(GetProcAddress(kernel,
-                            "SetThreadExecutionState"));
-        }
-        if (s_stes == nullptr) {
-            s_stes = &ArchMiscWindows::dummySetThreadExecutionState;
-        }
-    }
-
-    s_stes(ES_DISPLAY_REQUIRED);
+    SetThreadExecutionState(ES_DISPLAY_REQUIRED);
 
     // restore the original execution states
     setThreadExecutionState(s_busyState);

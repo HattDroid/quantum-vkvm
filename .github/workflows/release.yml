@@ -296,7 +296,7 @@ jobs:
                   debhelper devscripts xvfb xauth \
                   libavahi-compat-libdnssd-dev \
                   libgtest-dev libgmock-dev \
-                  libgl-dev libice-dev libsm-dev libssl-dev \
+                  libgl-dev libssl-dev \
                   libxinerama-dev libxrandr-dev libxtst-dev libxkbcommon-dev \
                   libglib2.0-dev \
                   qt6-base-dev qt6-l10n-tools qt6-tools-dev-tools qt6-tools-dev &&
@@ -601,7 +601,7 @@ jobs:
           prepare: |
             pkg install -y \
                 cmake-core pkgconf git avahi-libdns \
-                libSM libXinerama libXrandr libXtst libxkbcommon \
+                libXinerama libXrandr libXtst libxkbcommon \
                 glib ninja qt6-base qt6-tools qt6-declarative ccache
           run: |
             git config --global --add safe.directory '*'

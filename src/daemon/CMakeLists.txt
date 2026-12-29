@@ -15,22 +15,14 @@
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 
-set(sources qvkvmd.cpp)
-if (WIN32)
-    list(APPEND sources qvkvmd.rc)
-    set_property(SOURCE qvkvmd.rc PROPERTY COMPILE_FLAGS /nologo)
-    set_property(SOURCE qvkvmd.rc PROPERTY COMPILE_DEFINITIONS ${QVKVM_VERSION_DEFINITIONS})
-endif()
+# only built for Windows (the service)
+set(sources qvkvmd.cpp qvkvmd.rc)
+set_property(SOURCE qvkvmd.rc PROPERTY COMPILE_FLAGS /nologo)
+set_property(SOURCE qvkvmd.rc PROPERTY COMPILE_DEFINITIONS ${QVKVM_VERSION_DEFINITIONS})
 
 add_executable (qvkvmd WIN32 ${sources})
 
 target_link_libraries (qvkvmd
     arch base common io ipc mt net platform synlib ${libs} ${OPENSSL_LIBS})
 
-if (${CMAKE_SYSTEM_NAME} MATCHES "Darwin")
-    install(TARGETS qvkvmd DESTINATION ${QVKVM_BUNDLE_BINARY_DIR})
-elseif (${CMAKE_SYSTEM_NAME} MATCHES "Linux")
-    install (TARGETS qvkvmd DESTINATION bin)
-else()
-    install (TARGETS qvkvmd DESTINATION .)
-endif()
+install (TARGETS qvkvmd DESTINATION .)

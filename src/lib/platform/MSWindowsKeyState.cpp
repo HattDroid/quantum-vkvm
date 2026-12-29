@@ -25,6 +25,8 @@
 #include "base/IEventQueue.h"
 #include "base/EventQueueTimer.h"
 
+#include <algorithm>
+
 // extended mouse buttons
 #if !defined(VK_XBUTTON1)
 #define VK_XBUTTON1				0x05
@@ -585,7 +587,6 @@ MSWindowsKeyState::MSWindowsKeyState(MSWindowsDesks* desks, const void* event_ta
 	m_originalSavedModifiers(0),
 	m_events(events)
 {
-	init();
 }
 
 MSWindowsKeyState::MSWindowsKeyState(
@@ -601,20 +602,11 @@ MSWindowsKeyState::MSWindowsKeyState(
 	m_originalSavedModifiers(0),
 	m_events(events)
 {
-	init();
 }
 
 MSWindowsKeyState::~MSWindowsKeyState()
 {
 	disable();
-}
-
-void
-MSWindowsKeyState::init()
-{
-	// look up symbol that's available on winNT family but not win95
-	HMODULE userModule = GetModuleHandle("user32.dll");
-	m_ToUnicodeEx = (ToUnicodeEx_t)GetProcAddress(userModule, "ToUnicodeEx");
 }
 
 void
@@ -720,6 +712,16 @@ MSWindowsKeyState::mapKeyFromEvent(WPARAM charAndVirtKey,
 bool
 MSWindowsKeyState::didGroupsChange() const
 {
+	// runs every second: compare on the stack, fall back to the heap list
+	// only when the buffer is full
+	HKL layouts[32];
+	int n = GetKeyboardLayoutList(32, layouts);
+	if (n <= 0) {
+		return false;
+	}
+	if (n < 32) {
+		return !std::equal(layouts, layouts + n, m_groups.begin(), m_groups.end());
+	}
 	GroupList groups;
 	return (getGroups(groups) && groups != m_groups);
 }
@@ -1345,7 +1347,7 @@ MSWindowsKeyState::getIDForKey(qvkvm::KeyMap::KeyItem& item,
 				PBYTE keyState, HKL hkl) const
 {
 	WCHAR unicode[2];
-	int n = m_ToUnicodeEx(
+	int n = ToUnicodeEx(
 		virtualKey, button, keyState, unicode,
 		sizeof(unicode) / sizeof(unicode[0]), 0, hkl);
 	KeyID id = static_cast<KeyID>(unicode[0]);
@@ -1357,8 +1359,8 @@ MSWindowsKeyState::getIDForKey(qvkvm::KeyMap::KeyItem& item,
         // with different modifiers are not affected.
 
         BYTE emptyState[256] = { };
-        n = m_ToUnicodeEx(VK_SPACE, 0, emptyState, unicode,
-                          sizeof(unicode) / sizeof(unicode[0]), 0, hkl);
+        n = ToUnicodeEx(VK_SPACE, 0, emptyState, unicode,
+                        sizeof(unicode) / sizeof(unicode[0]), 0, hkl);
 
         // as an alternative, we could use the returned
         // buffer in unicode to look at the dead key character

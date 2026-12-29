@@ -38,7 +38,7 @@ class SettingsDialog : public QDialog
         ~SettingsDialog() override;
 
     Q_SIGNALS:
-        void requestLanguageChange(QString newLang);
+        void requestLanguageChange(const QString& newLang);
 
     protected:
         void accept() override;

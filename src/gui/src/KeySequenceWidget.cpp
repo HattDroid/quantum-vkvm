@@ -25,11 +25,7 @@ KeySequenceWidget::KeySequenceWidget(QWidget* parent, const KeySequence& seq) :
     QPushButton(parent),
     m_KeySequence(seq),
     m_BackupSequence(seq),
-    m_Status(Stopped),
-    m_MousePrefix("mousebutton("),
-    m_MousePostfix(")"),
-    m_KeyPrefix("keystroke("),
-    m_KeyPostfix(")")
+    m_Status(Stopped)
 {
     setFocusPolicy(Qt::NoFocus);
     updateOutput();
@@ -137,9 +133,9 @@ void KeySequenceWidget::updateOutput()
     QString s;
 
     if (m_KeySequence.isMouseButton())
-        s = mousePrefix() + m_KeySequence.toString() + mousePostfix();
+        s = QStringLiteral("mousebutton(") + m_KeySequence.toString() + QStringLiteral(")");
     else
-        s = keyPrefix() + m_KeySequence.toString() + keyPostfix();
+        s = QStringLiteral("keystroke(") + m_KeySequence.toString() + QStringLiteral(")");
 
     setText(s);
 }

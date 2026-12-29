@@ -184,7 +184,8 @@ App::initApp(int argc, const char** argv)
     // load configuration
     loadConfig();
 
-    if (!argsBase().m_disableTray) {
+    // only platforms with a task bar receiver (Windows) read the buffer
+    if (!argsBase().m_disableTray && m_createTaskBarReceiver != nullptr) {
 
         // create a log buffer so we can show the latest message
         // as a tray icon tooltip
@@ -193,8 +194,7 @@ App::initApp(int argc, const char** argv)
 
         // make the task bar receiver.  the user can control this app
         // through the task bar.
-        if (m_createTaskBarReceiver != nullptr)
-            m_taskBarReceiver = m_createTaskBarReceiver(logBuffer, m_events);
+        m_taskBarReceiver = m_createTaskBarReceiver(logBuffer, m_events);
     }
 }
 
@@ -234,82 +234,6 @@ void App::run_events_loop()
     stopCocoaLoop();
 
 #endif
-}
-
-//
-// MinimalApp
-//
-
-MinimalApp::MinimalApp() :
-    App(nullptr, nullptr, new ArgsBase())
-{
-    m_arch.init();
-    setEvents(m_events);
-}
-
-MinimalApp::~MinimalApp()
-{
-}
-
-int
-MinimalApp::standardStartup(int, char**)
-{
-return 0;
-}
-
-int
-MinimalApp::runInner(int, char**, ILogOutputter*, StartupFunc)
-{
-return 0;
-}
-
-void
-MinimalApp::startNode()
-{
-}
-
-int
-MinimalApp::mainLoop()
-{
-    return 0;
-}
-
-int
-MinimalApp::foregroundStartup(int, char**)
-{
-return 0;
-}
-
-std::unique_ptr<Screen> MinimalApp::create_screen()
-{
-    return nullptr;
-}
-
-void
-MinimalApp::loadConfig()
-{
-}
-
-bool MinimalApp::loadConfig(const std::string&)
-{
-return false;
-}
-
-const char*
-MinimalApp::daemonInfo() const
-{
-    return "";
-}
-
-const char*
-MinimalApp::daemonName() const
-{
-    return "";
-}
-
-void
-MinimalApp::parseArgs(int, const char* const*)
-{
 }
 
 } // namespace qvkvm

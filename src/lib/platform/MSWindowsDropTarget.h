@@ -17,6 +17,7 @@
 
 #pragma once
 
+#include <mutex>
 #include <string>
 #define WIN32_LEAN_AND_MEAN
 #include <Windows.h>
@@ -42,7 +43,7 @@ public:
     HRESULT __stdcall    DragLeave(void);
     HRESULT __stdcall    Drop(IDataObject* dataObject, DWORD keyState, POINTL point, DWORD* effect);
 
-    void setDraggingFilename(char* const);
+    void setDraggingFilename(const std::string& filename);
     std::string getDraggingFilename();
     void clearDraggingFilename();
 
@@ -53,6 +54,8 @@ private:
 
     long m_refCount;
     bool m_allowDrop;
+    // set by OLE on the main thread, read by the drag threads
+    std::mutex m_dragFilenameMutex;
     std::string m_dragFilename;
 
     static MSWindowsDropTarget*

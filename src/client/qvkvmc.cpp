@@ -17,47 +17,17 @@
  */
 
 #include "qvkvm/ClientApp.h"
-#include "arch/Arch.h"
-#include "base/Log.h"
-#include "base/EventQueue.h"
+#include "qvkvm/app_main.h"
 
 #if WINAPI_MSWINDOWS
-#include "MSWindowsClientTaskBarReceiver.h"
+#include "qvkvm/ClientTaskBarReceiver.h"
 #endif
-
-namespace qvkvm {
-
-#if WINAPI_XWINDOWS || WINAPI_LIBEI || WINAPI_CARBON
-CreateTaskBarReceiverFunc createTaskBarReceiver = nullptr;
-#endif
-
-int client_main(int argc, char** argv)
-{
-#if SYSAPI_WIN32
-    // record window instance for tray icon, etc
-    ArchMiscWindows::setInstanceWin32(GetModuleHandle(nullptr));
-#endif
-
-    Arch arch;
-    arch.init();
-
-    Log log;
-    EventQueue events;
-
-    ClientApp app(&events, createTaskBarReceiver);
-    int result = app.run(argc, argv);
-#if SYSAPI_WIN32
-    if (IsDebuggerPresent()) {
-        printf("\n\nHit a key to close...\n");
-        getchar();
-    }
-#endif
-    return result;
-}
-
-} // namespace qvkvm
 
 int main(int argc, char** argv)
 {
-    return qvkvm::client_main(argc, argv);
+#if WINAPI_MSWINDOWS
+    return qvkvm::app_main<qvkvm::ClientApp>(argc, argv, &qvkvm::createTaskBarReceiver);
+#else
+    return qvkvm::app_main<qvkvm::ClientApp>(argc, argv, nullptr);
+#endif
 }

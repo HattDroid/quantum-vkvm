@@ -144,8 +144,9 @@ private:
     // (kOptionClipboardSingleUpload)
     bool m_serverFillsSelection = false;
 
-    // the last clipboard data received, per clipboard, for kDataMirror
-    std::string m_receivedClipboard[kClipboardEnd];
+    // the last regular clipboard received, for kDataMirror: the server only
+    // mirrors from that one, and only to a client that asked for it
+    std::string m_receivedClipboard;
     // the clipboard being received, in chunks
     std::string m_receivingClipboard;
     std::size_t m_receivingClipboardSize = 0;

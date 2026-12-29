@@ -111,6 +111,7 @@ public:
                      Window confine_to, Cursor cursor, Time time) override;
     int XUngrabKeyboard(Display* display, Time time) override;
     int XPending(Display* display) override;
+    int XEventsQueued(Display* display, int mode) override;
     int XPeekEvent(Display* display, XEvent* event_return) override;
     Status XkbRefreshKeyboardMapping(XkbMapNotifyEvent* event) override;
     int XRefreshKeyboardMapping(XMappingEvent* event_map) override;

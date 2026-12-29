@@ -189,15 +189,11 @@ private:
     //! Set thread busy state
     static void setThreadExecutionState(DWORD);
 
-    static DWORD WINAPI dummySetThreadExecutionState(DWORD);
-
 private:
     typedef std::set<HWND> Dialogs;
-    typedef DWORD (WINAPI *STES_t)(DWORD);
 
     static Dialogs*    s_dialogs;
     static DWORD        s_busyState;
-    static STES_t        s_stes;
     static HICON        s_largeIcon;
     static HICON        s_smallIcon;
     static HINSTANCE    s_instanceWin32;

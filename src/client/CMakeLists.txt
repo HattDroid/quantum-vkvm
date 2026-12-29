@@ -21,12 +21,14 @@ set(sources
 if (BUILD_MSWINDOWS)
     file(GLOB mswin_headers "MSWindows*.h")
     file(GLOB mswin_sources "MSWindows*.cpp")
+    # the tray and the version resources, shared with the server
+    set(tray_rc ../lib/qvkvm/win32/tray.rc)
     list(APPEND sources
-        qvkvmc.exe.manifest
-        qvkvmc.rc
+        ../lib/qvkvm/win32/qvkvm.exe.manifest
+        ${tray_rc}
     )
-    set_property(SOURCE qvkvmc.rc PROPERTY COMPILE_FLAGS /nologo)
-    set_property(SOURCE qvkvmc.rc PROPERTY COMPILE_DEFINITIONS ${QVKVM_VERSION_DEFINITIONS})
+    set_property(SOURCE ${tray_rc} PROPERTY COMPILE_FLAGS /nologo)
+    set_property(SOURCE ${tray_rc} PROPERTY COMPILE_DEFINITIONS ${QVKVM_VERSION_DEFINITIONS} QVKVM_TRAY_SERVER=0)
 endif()
 if (BUILD_CARBON)
     file(GLOB carbon_headers "OSX*.h")

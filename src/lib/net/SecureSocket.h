@@ -24,6 +24,9 @@
 #include "io/filesystem.h"
 #include <mutex>
 
+// as OpenSSL declares it
+typedef struct ssl_ctx_st SSL_CTX;
+
 namespace qvkvm {
 
 struct Ssl;
@@ -61,7 +64,9 @@ public:
 
 private:
     // SSL
-    void initContext(bool server); // may only be called with ssl_mutex_ acquired
+    // a new context for our role, without a certificate (or null)
+    SSL_CTX* new_context();
+    bool load_certificate_into(SSL_CTX* context, const qvkvm::fs::path& path);
     void createSSL(); // may only be called with ssl_mutex_ acquired.
     int secureAccept(int s);
     int secureConnect(int s);
@@ -93,6 +98,7 @@ private:
     std::mutex ssl_mutex_;
 
     std::unique_ptr<Ssl> m_ssl;
+    bool m_isServer = false;
     bool m_secureReady;
     bool m_fatal;
     ConnectionSecurityLevel security_level_ = ConnectionSecurityLevel::ENCRYPTED;

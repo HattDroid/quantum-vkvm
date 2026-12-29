@@ -153,11 +153,11 @@ void IpcLogOutputter::buffer_thread()
         while (isRunning()) {
             // wait for a notification.  one sent while we weren't waiting
             // is remembered, so that no log line waits for the next one.
+            // close() clears m_running and notifies, so this needs no
+            // periodic wakeup (ARCH->wait_cond_var wakes every 100 ms)
             {
                 std::unique_lock<std::mutex> lock(notify_mutex_);
-                while (!m_notified && isRunning()) {
-                    ARCH->wait_cond_var(notify_cv_, lock, -1);
-                }
+                notify_cv_.wait(lock, [this] { return m_notified || !isRunning(); });
                 m_notified = false;
             }
 

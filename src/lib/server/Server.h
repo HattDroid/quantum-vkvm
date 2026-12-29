@@ -61,6 +61,14 @@ public:
         State m_state;
     };
 
+    //! Drag information found by the drag info thread
+    class DragInfoReady {
+    public:
+        std::string m_screen;          //!< the screen it is for
+        std::string m_info;            //!< "name,size," (see DragInformation)
+        std::uint32_t m_fileCount = 0;
+    };
+
     //! Switch to screen data
     //! A clipboard of the primary screen read in the background
     class ClipboardReadInfo {
@@ -94,7 +102,7 @@ public:
     //! Screen connected data
     class ScreenConnectedInfo {
     public:
-        ScreenConnectedInfo(std::string screen) : m_screen(screen) { }
+        ScreenConnectedInfo(std::string screen) : m_screen(std::move(screen)) { }
 
     public:
         std::string m_screen;
@@ -164,7 +172,7 @@ public:
     void sendFileToClient(const char* filename);
 
     //! Received dragging information from client
-    void dragInfoReceived(std::uint32_t fileNum, std::string content);
+    void dragInfoReceived(std::uint32_t fileNum, const std::string& content);
 
     //! A screen reported its clipboard capabilities
     void clipboardCapabilitiesChanged();
@@ -375,10 +383,6 @@ private:
     // close clients not in \p config
     void closeClients(const Config& config);
 
-    // close all clients whether they've completed the handshake or not,
-    // except the primary client
-    void closeAllClients();
-
     // remove clients from internal state
     void removeActiveClient(BaseClientProxy*);
     void removeOldClient(BaseClientProxy*);
@@ -392,11 +396,12 @@ private:
     // thread function for writing file to drop directory
     void write_to_drop_dir_thread();
 
-    // thread function for sending drag information
-    void send_drag_info_thread(BaseClientProxy* newScreen);
+    // thread function for getting drag information (the wait for the drop
+    // can take half a second); it posts SERVER_DRAG_INFO_READY
+    void send_drag_info_thread(std::string screen);
 
-    // send drag info to new client screen
-    void sendDragInfo(BaseClientProxy* newScreen);
+    // sends the drag info on, on the main thread
+    void handle_drag_info_ready(const Event& event);
 
 public:
     bool m_mock;
@@ -504,7 +509,6 @@ private:
     // file transfer
     size_t m_expectedFileSize = 0;
     std::string m_receivedFileData;
-    DragFileList m_dragFileList;
     DragFileList m_fakeDragFileList;
     Thread* m_sendFileThread;
     Thread* m_writeToDropDirThread;

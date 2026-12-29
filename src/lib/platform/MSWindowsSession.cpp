@@ -180,28 +180,4 @@ MSWindowsSession::nextProcessEntry(HANDLE snapshot, LPPROCESSENTRY32 entry)
     return gotEntry;
 }
 
-std::string MSWindowsSession::getActiveDesktopName()
-{
-    std::string result;
-    try {
-        HDESK hd = OpenInputDesktop(0, TRUE, GENERIC_READ);
-        if (hd != nullptr) {
-            // the size is in bytes and includes the terminator
-            DWORD size = 0;
-            GetUserObjectInformation(hd, UOI_NAME, nullptr, 0, &size);
-            std::vector<char> name(size + 1, '\0');
-            if (size != 0 &&
-                GetUserObjectInformation(hd, UOI_NAME, name.data(), size, &size)) {
-                result = name.data();
-            }
-            CloseDesktop(hd);
-        }
-    }
-    catch (std::exception& error) {
-        LOG_ERR("failed to get active desktop name: %s", error.what());
-    }
-
-    return result;
-}
-
 } // namespace qvkvm

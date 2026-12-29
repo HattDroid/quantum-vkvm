@@ -99,20 +99,23 @@ MSWindowsDropTarget::queryDataObject(IDataObject* dataObject)
 }
 
 void
-MSWindowsDropTarget::setDraggingFilename(char* const filename)
+MSWindowsDropTarget::setDraggingFilename(const std::string& filename)
 {
+    std::lock_guard<std::mutex> lock(m_dragFilenameMutex);
     m_dragFilename = filename;
 }
 
 std::string
 MSWindowsDropTarget::getDraggingFilename()
 {
+    std::lock_guard<std::mutex> lock(m_dragFilenameMutex);
     return m_dragFilename;
 }
 
 void
 MSWindowsDropTarget::clearDraggingFilename()
 {
+    std::lock_guard<std::mutex> lock(m_dragFilenameMutex);
     m_dragFilename.clear();
 }
 
@@ -163,7 +166,7 @@ getDropData(IDataObject* dataObject)
                 // a buffer of one byte per character: a name with
                 // characters outside it came out cut short or garbled.
                 std::string filename = win_wchar_to_utf8(wcData);
-                MSWindowsDropTarget::instance().setDraggingFilename(&filename[0]);
+                MSWindowsDropTarget::instance().setDraggingFilename(filename);
             }
             else if (valid) {
                 // ANSI names, in the system code page: to UTF-8 as well
@@ -173,7 +176,7 @@ getDropData(IDataObject* dataObject)
                     std::vector<WCHAR> wide(length);
                     MultiByteToWideChar(CP_ACP, 0, name, -1, wide.data(), length);
                     std::string filename = win_wchar_to_utf8(wide.data());
-                    MSWindowsDropTarget::instance().setDraggingFilename(&filename[0]);
+                    MSWindowsDropTarget::instance().setDraggingFilename(filename);
                 }
             }
 

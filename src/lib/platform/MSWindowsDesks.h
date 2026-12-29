@@ -281,6 +281,9 @@ private:
     mutable std::mutex mutex_;
     mutable std::condition_variable desks_ready_cv_;
     bool is_desks_ready_ = false;
+    // one post and wait at a time: with two threads sending, one could take
+    // the other's "done" and return early while the other waited for good
+    mutable std::mutex send_mutex_;
     Desks m_desks;
 
     // keyboard stuff
@@ -294,6 +297,9 @@ private:
 
     // true if program should stop on desk switch.
     bool m_stopOnDeskSwitch;
+
+    // screen saver state seen by the last poll
+    bool m_screensaverWasRunning = false;
 };
 
 } // namespace qvkvm

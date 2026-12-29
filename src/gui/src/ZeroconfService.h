@@ -17,11 +17,11 @@
 
 #pragma once
 
-#include "ZeroconfServer.h"
 #include "ZeroconfRecord.h"
 
 #include <QtCore/QObject>
 
+#include <cstdint>
 #include <memory>
 
 typedef int32_t  DNSServiceErrorType;
@@ -48,7 +48,6 @@ private:
 
 private:
     MainWindow* m_pMainWindow;
-    ZeroconfServer m_zeroconfServer;
     std::unique_ptr<ZeroconfBrowser> zeroconf_browser_;
     std::unique_ptr<ZeroconfRegister> zeroconf_register_;
     bool m_ServiceRegistered;

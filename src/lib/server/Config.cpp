@@ -58,86 +58,6 @@ Config::addScreen(const std::string& name)
 	return true;
 }
 
-bool Config::renameScreen(const std::string& oldName, const std::string& newName)
-{
-	// get canonical name and find cell
-    std::string oldCanonical = getCanonicalName(oldName);
-    auto index = m_map.find(oldCanonical);
-	if (index == m_map.end()) {
-		return false;
-	}
-
-	// accept if names are equal but replace with new name to maintain
-	// case.  otherwise, the new name must not exist.
-	if (!CaselessCmp::equal(oldName, newName) &&
-		m_nameToCanonicalName.find(newName) != m_nameToCanonicalName.end()) {
-		return false;
-	}
-
-	// update cell
-	Cell tmpCell = index->second;
-	m_map.erase(index);
-	m_map.insert(std::make_pair(newName, tmpCell));
-
-	// update name
-	m_nameToCanonicalName.erase(oldCanonical);
-	m_nameToCanonicalName.insert(std::make_pair(newName, newName));
-
-	// update connections
-	Name oldNameObj(this, oldName);
-	for (index = m_map.begin(); index != m_map.end(); ++index) {
-		index->second.rename(oldNameObj, newName);
-	}
-
-	// update alias targets
-	if (CaselessCmp::equal(oldName, oldCanonical)) {
-        for (auto iter = m_nameToCanonicalName.begin(); iter != m_nameToCanonicalName.end(); ++iter) {
-			if (CaselessCmp::equal(
-							iter->second, oldCanonical)) {
-				iter->second = newName;
-			}
-		}
-	}
-
-	return true;
-}
-
-void Config::removeScreen(const std::string& name)
-{
-	// get canonical name and find cell
-    std::string canonical = getCanonicalName(name);
-    auto index = m_map.find(canonical);
-	if (index == m_map.end()) {
-		return;
-	}
-
-	// remove from map
-	m_map.erase(index);
-
-	// disconnect
-	Name nameObj(this, name);
-	for (index = m_map.begin(); index != m_map.end(); ++index) {
-		index->second.remove(nameObj);
-	}
-
-	// remove aliases (and canonical name)
-    for (auto iter = m_nameToCanonicalName.begin(); iter != m_nameToCanonicalName.end(); ) {
-		if (iter->second == canonical) {
-			m_nameToCanonicalName.erase(iter++);
-		}
-		else {
-			++iter;
-		}
-	}
-}
-
-void
-Config::removeAllScreens()
-{
-	m_map.clear();
-	m_nameToCanonicalName.clear();
-}
-
 bool Config::addAlias(const std::string& canonical, const std::string& alias)
 {
 	// alias name must not exist
@@ -156,58 +76,6 @@ bool Config::addAlias(const std::string& canonical, const std::string& alias)
 	return true;
 }
 
-bool Config::removeAlias(const std::string& alias)
-{
-	// must not be a canonical name
-	if (m_map.find(alias) != m_map.end()) {
-		return false;
-	}
-
-	// find alias
-    auto index = m_nameToCanonicalName.find(alias);
-	if (index == m_nameToCanonicalName.end()) {
-		return false;
-	}
-
-	// remove alias
-	m_nameToCanonicalName.erase(index);
-
-	return true;
-}
-
-bool Config::removeAliases(const std::string& canonical)
-{
-	// must be a canonical name
-	if (m_map.find(canonical) == m_map.end()) {
-		return false;
-	}
-
-	// find and removing matching aliases
-    for (auto index = m_nameToCanonicalName.begin(); index != m_nameToCanonicalName.end(); ) {
-		if (index->second == canonical && index->first != canonical) {
-			m_nameToCanonicalName.erase(index++);
-		}
-		else {
-			++index;
-		}
-	}
-
-	return true;
-}
-
-void
-Config::removeAllAliases()
-{
-	// remove all names
-	m_nameToCanonicalName.clear();
-
-	// put the canonical names back in
-    for (auto index = m_map.begin(); index != m_map.end(); ++index) {
-		m_nameToCanonicalName.insert(
-								std::make_pair(index->first, index->first));
-	}
-}
-
 bool Config::connect(const std::string& srcName, EDirection srcSide,
                      float srcStart, float srcEnd, const std::string& dstName,
                      float dstStart, float dstEnd)
@@ -224,38 +92,6 @@ bool Config::connect(const std::string& srcName, EDirection srcSide,
 	CellEdge srcEdge(srcSide, Interval(srcStart, srcEnd));
 	CellEdge dstEdge(dstName, srcSide, Interval(dstStart, dstEnd));
 	return index->second.add(srcEdge, dstEdge);
-}
-
-bool Config::disconnect(const std::string& srcName, EDirection srcSide)
-{
-	assert(srcSide >= kFirstDirection && srcSide <= kLastDirection);
-
-	// find source cell
-    auto index = m_map.find(srcName);
-	if (index == m_map.end()) {
-		return false;
-	}
-
-	// disconnect side
-	index->second.remove(srcSide);
-
-	return true;
-}
-
-bool Config::disconnect(const std::string& srcName, EDirection srcSide, float position)
-{
-	assert(srcSide >= kFirstDirection && srcSide <= kLastDirection);
-
-	// find source cell
-    auto index = m_map.find(srcName);
-	if (index == m_map.end()) {
-		return false;
-	}
-
-	// disconnect side
-	index->second.remove(srcSide, position);
-
-	return true;
 }
 
 void
@@ -283,50 +119,6 @@ bool Config::addOption(const std::string& name, OptionID option, OptionValue val
 
 	// add option
 	options->insert(std::make_pair(option, value));
-	return true;
-}
-
-bool Config::removeOption(const std::string& name, OptionID option)
-{
-	// find options
-	ScreenOptions* options = nullptr;
-	if (name.empty()) {
-		options = &m_globalOptions;
-	}
-	else {
-        auto index = m_map.find(name);
-		if (index != m_map.end()) {
-			options = &index->second.m_options;
-		}
-	}
-	if (options == nullptr) {
-		return false;
-	}
-
-	// remove option
-	options->erase(option);
-	return true;
-}
-
-bool Config::removeOptions(const std::string& name)
-{
-	// find options
-	ScreenOptions* options = nullptr;
-	if (name.empty()) {
-		options = &m_globalOptions;
-	}
-	else {
-        auto index = m_map.find(name);
-		if (index != m_map.end()) {
-			options = &index->second.m_options;
-		}
-	}
-	if (options == nullptr) {
-		return false;
-	}
-
-	// remove options
-	options->clear();
 	return true;
 }
 
@@ -402,18 +194,6 @@ Config::const_iterator
 Config::end() const
 {
 	return const_iterator(m_map.end());
-}
-
-Config::all_const_iterator
-Config::beginAll() const
-{
-	return m_nameToCanonicalName.begin();
-}
-
-Config::all_const_iterator
-Config::endAll() const
-{
-	return m_nameToCanonicalName.end();
 }
 
 bool
@@ -531,59 +311,6 @@ Config::hasLockToScreenAction() const
 	return m_hasLockToScreenAction;
 }
 
-bool
-Config::operator==(const Config& x) const
-{
-    if (listen_address_ != x.listen_address_) {
-		return false;
-	}
-	if (m_map.size() != x.m_map.size()) {
-		return false;
-	}
-	if (m_nameToCanonicalName.size() != x.m_nameToCanonicalName.size()) {
-		return false;
-	}
-
-	// compare global options
-	if (m_globalOptions != x.m_globalOptions) {
-		return false;
-	}
-
-    for (auto index1 = m_map.begin(), index2 = x.m_map.begin();
-         index1 != m_map.end(); ++index1, ++index2) {
-		// compare names
-		if (!CaselessCmp::equal(index1->first, index2->first)) {
-			return false;
-		}
-
-		// compare cells
-		if (index1->second != index2->second) {
-			return false;
-		}
-	}
-
-    for (auto index1 = m_nameToCanonicalName.begin(), index2 = x.m_nameToCanonicalName.begin();
-         index1 != m_nameToCanonicalName.end(); ++index1, ++index2) {
-		if (!CaselessCmp::equal(index1->first,  index2->first) ||
-			!CaselessCmp::equal(index1->second, index2->second)) {
-			return false;
-		}
-	}
-
-	// compare input filters
-    if (!are_rules_equal(input_filter_rules_, x.input_filter_rules_)) {
-		return false;
-	}
-
-	return true;
-}
-
-bool
-Config::operator!=(const Config& x) const
-{
-	return !operator==(x);
-}
-
 void
 Config::read(ConfigReadContext& context)
 {
@@ -602,15 +329,6 @@ Config::dirName(EDirection dir)
 	assert(dir >= kFirstDirection && dir <= kLastDirection);
 
 	return s_name[dir - kFirstDirection];
-}
-
-std::string Config::formatInterval(const Interval& x)
-{
-	if (x.first == 0.0f && x.second == 1.0f) {
-		return "";
-	}
-    return qvkvm::string::sprintf("(%d,%d)", static_cast<int>(x.first * 100.0f + 0.5f),
-                                        static_cast<int>(x.second * 100.0f + 0.5f));
 }
 
 void
@@ -1287,191 +1005,6 @@ void Config::parseScreens(ConfigReadContext& c, const std::string& s,
 	}
 }
 
-const char*
-Config::getOptionName(OptionID id)
-{
-	if (id == kOptionHalfDuplexCapsLock) {
-		return "halfDuplexCapsLock";
-	}
-	if (id == kOptionHalfDuplexNumLock) {
-		return "halfDuplexNumLock";
-	}
-	if (id == kOptionHalfDuplexScrollLock) {
-		return "halfDuplexScrollLock";
-	}
-	if (id == kOptionModifierMapForShift) {
-		return "shift";
-	}
-	if (id == kOptionModifierMapForControl) {
-		return "ctrl";
-	}
-	if (id == kOptionModifierMapForAlt) {
-		return "alt";
-	}
-	if (id == kOptionModifierMapForAltGr) {
-		return "altgr";
-	}
-	if (id == kOptionModifierMapForMeta) {
-		return "meta";
-	}
-	if (id == kOptionModifierMapForSuper) {
-		return "super";
-	}
-	if (id == kOptionHeartbeat) {
-		return "heartbeat";
-	}
-	if (id == kOptionScreenSwitchCorners) {
-		return "switchCorners";
-	}
-	if (id == kOptionScreenSwitchCornerSize) {
-		return "switchCornerSize";
-	}
-	if (id == kOptionScreenSwitchDelay) {
-		return "switchDelay";
-	}
-	if (id == kOptionScreenSwitchTwoTap) {
-		return "switchDoubleTap";
-	}
-	if (id == kOptionScreenSwitchNeedsShift) {
-		return "switchNeedsShift";
-	}
-	if (id == kOptionScreenSwitchNeedsControl) {
-		return "switchNeedsControl";
-	}
-	if (id == kOptionScreenSwitchNeedsAlt) {
-		return "switchNeedsAlt";
-	}
-	if (id == kOptionScreenSaverSync) {
-		return "screenSaverSync";
-	}
-	if (id == kOptionXTestXineramaUnaware) {
-		return "xtestIsXineramaUnaware";
-	}
-	if (id == kOptionRelativeMouseMoves) {
-		return "relativeMouseMoves";
-	}
-	if (id == kOptionWin32KeepForeground) {
-		return "win32KeepForeground";
-	}
-	if (id == kOptionScreenPreserveFocus) {
-		return "preserveFocus";
-	}
-	if (id == kOptionClipboardSharing) {
-		return "clipboardSharing";
-	}
-	if (id == kOptionClipboardSharingSize) {
-		return "clipboardSharingSize";
-	}
-	if (id == kOptionClipboardImageFormat) {
-		return "clipboardImageFormat";
-	}
-	if (id == kOptionClipboardOwnerTimeout) {
-		return "clipboardOwnerTimeout";
-	}
-	return nullptr;
-}
-
-std::string Config::getOptionValue(OptionID id, OptionValue value)
-{
-	if (id == kOptionHalfDuplexCapsLock ||
-		id == kOptionHalfDuplexNumLock ||
-		id == kOptionHalfDuplexScrollLock ||
-		id == kOptionScreenSwitchNeedsShift ||
-		id == kOptionScreenSwitchNeedsControl ||
-		id == kOptionScreenSwitchNeedsAlt ||
-		id == kOptionScreenSaverSync ||
-		id == kOptionXTestXineramaUnaware ||
-		id == kOptionRelativeMouseMoves ||
-		id == kOptionWin32KeepForeground ||
-		id == kOptionScreenPreserveFocus ||
-		id == kOptionClipboardSharing) {
-		return (value != 0) ? "true" : "false";
-	}
-	if (id == kOptionModifierMapForShift ||
-		id == kOptionModifierMapForControl ||
-		id == kOptionModifierMapForAlt ||
-		id == kOptionModifierMapForAltGr ||
-		id == kOptionModifierMapForMeta ||
-		id == kOptionModifierMapForSuper) {
-		switch (value) {
-		case kKeyModifierIDShift:
-			return "shift";
-
-		case kKeyModifierIDControl:
-			return "ctrl";
-
-		case kKeyModifierIDAlt:
-			return "alt";
-
-		case kKeyModifierIDAltGr:
-			return "altgr";
-
-		case kKeyModifierIDMeta:
-			return "meta";
-
-		case kKeyModifierIDSuper:
-			return "super";
-
-		default:
-			return "none";
-		}
-	}
-	if (id == kOptionHeartbeat ||
-		id == kOptionClipboardSharingSize ||
-		id == kOptionClipboardOwnerTimeout ||
-		id == kOptionScreenSwitchCornerSize ||
-		id == kOptionScreenSwitchDelay ||
-		id == kOptionScreenSwitchTwoTap) {
-		return qvkvm::string::sprintf("%d", value);
-	}
-	if (id == kOptionClipboardImageFormat) {
-		switch (value) {
-		case kClipboardImageBoth:
-			return "both";
-		case kClipboardImagePngOnly:
-			return "png";
-		default:
-			return "auto";
-		}
-	}
-	if (id == kOptionScreenSwitchCorners) {
-		std::string result("none");
-		if ((value & kTopLeftMask) != 0) {
-			result += " +top-left";
-		}
-		if ((value & kTopRightMask) != 0) {
-			result += " +top-right";
-		}
-		if ((value & kBottomLeftMask) != 0) {
-			result += " +bottom-left";
-		}
-		if ((value & kBottomRightMask) != 0) {
-			result += " +bottom-right";
-		}
-		return result;
-	}
-
-	return "";
-}
-
-
-//
-// Config::Name
-//
-
-Config::Name::Name(Config* config, const std::string& name) :
-	m_config(config),
-	m_name(config->getCanonicalName(name))
-{
-	// do nothing
-}
-
-bool Config::Name::operator==(const std::string& name) const
-{
-    std::string canonical = m_config->getCanonicalName(name);
-	return CaselessCmp::equal(canonical, m_name);
-}
-
 
 //
 // Config::CellEdge
@@ -1518,11 +1051,6 @@ Config::Interval
 Config::CellEdge::getInterval() const
 {
 	return m_interval;
-}
-
-void Config::CellEdge::setName(const std::string& newName)
-{
-	m_name = newName;
 }
 
 std::string Config::CellEdge::getName() const
@@ -1588,12 +1116,6 @@ Config::CellEdge::operator==(const CellEdge& x) const
 	return (m_side == x.m_side && m_interval == x.m_interval);
 }
 
-bool
-Config::CellEdge::operator!=(const CellEdge& x) const
-{
-	return !operator==(x);
-}
-
 
 //
 // Config::Cell
@@ -1611,51 +1133,6 @@ Config::Cell::add(const CellEdge& src, const CellEdge& dst)
 	m_neighbors.erase(src);
 	m_neighbors.insert(std::make_pair(src, dst));
 	return true;
-}
-
-void
-Config::Cell::remove(EDirection side)
-{
-    for (auto j = m_neighbors.begin(); j != m_neighbors.end(); ) {
-		if (j->first.getSide() == side) {
-			m_neighbors.erase(j++);
-		}
-		else {
-			++j;
-		}
-	}
-}
-
-void
-Config::Cell::remove(EDirection side, float position)
-{
-    for (auto j = m_neighbors.begin(); j != m_neighbors.end(); ++j) {
-		if (j->first.getSide() == side && j->first.isInside(position)) {
-			m_neighbors.erase(j);
-			break;
-		}
-	}
-}
-void
-Config::Cell::remove(const Name& name)
-{
-    for (auto j = m_neighbors.begin(); j != m_neighbors.end(); ) {
-		if (name == j->second.getName()) {
-			m_neighbors.erase(j++);
-		}
-		else {
-			++j;
-		}
-	}
-}
-
-void Config::Cell::rename(const Name& oldName, const std::string& newName)
-{
-    for (auto j = m_neighbors.begin(); j != m_neighbors.end(); ++j) {
-		if (oldName == j->second.getName()) {
-			j->second.setName(newName);
-		}
-	}
 }
 
 bool
@@ -1696,43 +1173,6 @@ Config::Cell::getLink(EDirection side, float position,
 	return false;
 }
 
-bool
-Config::Cell::operator==(const Cell& x) const
-{
-	// compare options
-	if (m_options != x.m_options) {
-		return false;
-	}
-
-	// compare links
-	if (m_neighbors.size() != x.m_neighbors.size()) {
-		return false;
-	}
-    for (auto index1 = m_neighbors.begin(), index2 = x.m_neighbors.begin();
-         index1 != m_neighbors.end(); ++index1, ++index2) {
-		if (index1->first != index2->first) {
-			return false;
-		}
-		if (index1->second != index2->second) {
-			return false;
-		}
-
-		// operator== doesn't compare names.  only compare destination
-		// names.
-		if (!CaselessCmp::equal(index1->second.getName(),
-								index2->second.getName())) {
-			return false;
-		}
-	}
-	return true;
-}
-
-bool
-Config::Cell::operator!=(const Cell& x) const
-{
-	return !operator==(x);
-}
-
 Config::Cell::const_iterator
 Config::Cell::begin() const
 {
@@ -1755,93 +1195,6 @@ operator>>(std::istream& s, Config& config)
 {
 	ConfigReadContext context(s);
 	config.read(context);
-	return s;
-}
-
-std::ostream&
-operator<<(std::ostream& s, const Config& config)
-{
-	// screens section
-    s << "section: screens\n";
-    for (auto screen = config.begin(); screen != config.end(); ++screen) {
-        s << "\t" << screen->c_str() << ":\n";
-		const Config::ScreenOptions* options = config.getOptions(*screen);
-		if (options != nullptr && options->size() > 0) {
-            for (auto option = options->begin(); option != options->end(); ++option) {
-				const char* name = Config::getOptionName(option->first);
-                std::string value = Config::getOptionValue(option->first, option->second);
-				if (name != nullptr && !value.empty()) {
-                    s << "\t\t" << name << " = " << value << "\n";
-				}
-			}
-		}
-	}
-    s << "end\n";
-
-	// links section
-    std::string neighbor;
-    s << "section: links\n";
-    for (auto screen = config.begin(); screen != config.end(); ++screen) {
-        s << "\t" << screen->c_str() << ":\n";
-
-        for (auto link = config.beginNeighbor(*screen), nend = config.endNeighbor(*screen);
-             link != nend; ++link) {
-			s << "\t\t" << Config::dirName(link->first.getSide()) <<
-				Config::formatInterval(link->first.getInterval()) <<
-				" = " << link->second.getName().c_str() <<
-				Config::formatInterval(link->second.getInterval()) <<
-                "\n";
-		}
-	}
-    s << "end\n";
-
-	// aliases section (if there are any)
-	if (config.m_map.size() != config.m_nameToCanonicalName.size()) {
-		// map canonical to alias
-        typedef std::multimap<std::string, std::string, CaselessCmp> CMNameMap;
-		CMNameMap aliases;
-        for (auto index = config.m_nameToCanonicalName.begin();
-             index != config.m_nameToCanonicalName.end();
-             ++index) {
-			if (index->first != index->second) {
-				aliases.insert(std::make_pair(index->second, index->first));
-			}
-		}
-
-		// dump it
-        std::string screen;
-        s << "section: aliases\n";
-        for (auto index = aliases.begin(); index != aliases.end(); ++index) {
-			if (index->first != screen) {
-				screen = index->first;
-                s << "\t" << screen.c_str() << ":\n";
-			}
-            s << "\t\t" << index->second.c_str() << "\n";
-		}
-        s << "end\n";
-	}
-
-	// options section
-    s << "section: options\n";
-	const Config::ScreenOptions* options = config.getOptions("");
-	if (options != nullptr && options->size() > 0) {
-		for (Config::ScreenOptions::const_iterator
-							option  = options->begin();
-							option != options->end(); ++option) {
-			const char* name = Config::getOptionName(option->first);
-            std::string value = Config::getOptionValue(option->first, option->second);
-			if (name != nullptr && !value.empty()) {
-                s << "\t" << name << " = " << value << "\n";
-			}
-		}
-	}
-    if (config.listen_address_.isValid()) {
-		s << "\taddress = " <<
-            config.listen_address_.getHostname().c_str() << "\n";
-	}
-    s << format_rules(config.input_filter_rules_, "\t");
-    s << "end\n";
-
 	return s;
 }
 

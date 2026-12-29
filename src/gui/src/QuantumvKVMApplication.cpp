@@ -54,7 +54,7 @@ QuantumvKVMApplication* QuantumvKVMApplication::getInstance()
     return s_Instance;
 }
 
-void QuantumvKVMApplication::switchTranslator(QString lang)
+void QuantumvKVMApplication::switchTranslator(const QString& lang)
 {
     if (translator_) {
         removeTranslator(translator_.get());

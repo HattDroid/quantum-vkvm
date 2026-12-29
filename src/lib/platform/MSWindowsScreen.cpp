@@ -163,6 +163,11 @@ MSWindowsScreen::MSWindowsScreen(
     // install event handlers
     m_events->add_handler(EventType::SYSTEM, m_events->getSystemTarget(),
                           [this](const auto& e){ handle_system_event(e); });
+    m_mainThreadID = GetCurrentThreadId();
+    m_events->add_handler(EventType::MSWINDOWS_SCREEN_FAKE_DRAG_RELEASE, get_event_target(),
+                          [this](const auto&){ fakeDragRelease(); });
+    m_events->add_handler(EventType::MSWINDOWS_SCREEN_DRAG_INFO_READY, get_event_target(),
+                          [this](const auto& e){ handle_drag_info_ready(e); });
 
     // install the platform event queue
     m_events->set_buffer(std::make_unique<MSWindowsEventQueueBuffer>(m_events));
@@ -174,6 +179,8 @@ MSWindowsScreen::~MSWindowsScreen()
 
     // it uses the drop window and the client
     finishSendDragThread();
+    m_events->remove_handler(EventType::MSWINDOWS_SCREEN_FAKE_DRAG_RELEASE, get_event_target());
+    m_events->remove_handler(EventType::MSWINDOWS_SCREEN_DRAG_INFO_READY, get_event_target());
     disable();
     m_events->set_buffer(nullptr);
     m_events->remove_handler(EventType::SYSTEM, m_events->getSystemTarget());
@@ -393,8 +400,9 @@ void MSWindowsScreen::finishSendDragThread()
 
 void MSWindowsScreen::send_drag_thread()
 {
-    std::string& draggingFilename = getDraggingFilename();
+    const std::string& draggingFilename = getDraggingFilename();
 
+    DragInfoReady ready;
     if (draggingFilename.empty() == false) {
         // "name,size," as the server reads it (see DragInformation): the
         // bare path was sent, which the server found no file in
@@ -402,19 +410,39 @@ void MSWindowsScreen::send_drag_thread()
         di.setFilename(draggingFilename);
         DragFileList dragFileList;
         dragFileList.push_back(di);
-        std::string info;
-        std::uint32_t fileCount = DragInformation::setupDragInfo(dragFileList, info);
-        if (fileCount > 0) {
-            ClientApp& app = ClientApp::instance();
-            Client* client = app.getClientPtr();
-            LOG_DEBUG("send dragging info to server: %s", info.c_str());
-            client->sendDragInfo(fileCount, info, info.size());
-            LOG_DEBUG("send dragging file to server");
-            client->sendFileToServer(draggingFilename.c_str());
-        }
+        ready.m_fileCount = DragInformation::setupDragInfo(dragFileList, ready.m_info);
+        ready.m_filename = draggingFilename;
     }
 
     m_draggingStarted = false;
+
+    // the main thread sends it: a socket write from here could land in the
+    // middle of a message the main thread is writing
+    if (ready.m_fileCount > 0) {
+        m_events->add_event(EventType::MSWINDOWS_SCREEN_DRAG_INFO_READY, get_event_target(),
+                            create_event_data<DragInfoReady>(std::move(ready)));
+    }
+}
+
+void MSWindowsScreen::handle_drag_info_ready(const Event& event)
+{
+    const auto& ready = event.get_data_as<DragInfoReady>();
+    Client* client = ClientApp::instance().getClientPtr();
+    if (client == nullptr) {
+        return;
+    }
+    LOG_DEBUG("send dragging info to server: %s", ready.m_info.c_str());
+    client->sendDragInfo(ready.m_fileCount, ready.m_info, ready.m_info.size());
+    LOG_DEBUG("send dragging file to server");
+    client->sendFileToServer(ready.m_filename.c_str());
+}
+
+void MSWindowsScreen::fakeDragRelease()
+{
+    // TODO: fake these keys properly
+    fakeKeyDown(kKeyEscape, 8192, 1);
+    fakeKeyUp(1);
+    fakeMouseButton(kButtonLeft, false);
 }
 
 bool
@@ -1914,11 +1942,16 @@ std::string& MSWindowsScreen::getDraggingFilename()
             m_dropWindowSize,
             SWP_SHOWWINDOW);
 
-        // TODO: fake these keys properly
         qvkvm::this_thread_sleep(.05f); // A tiny sleep here makes the DragEnter event on m_dropWindow trigger much more consistently
-        fakeKeyDown(kKeyEscape, 8192, 1);
-        fakeKeyUp(1);
-        fakeMouseButton(kButtonLeft, false);
+        // the key state and the desks belong to the main thread: from the
+        // drag threads, have it fake the release (it is free to, and the
+        // drop is delivered to it anyway)
+        if (GetCurrentThreadId() == m_mainThreadID) {
+            fakeDragRelease();
+        }
+        else {
+            m_events->add_event(EventType::MSWINDOWS_SCREEN_FAKE_DRAG_RELEASE, get_event_target());
+        }
 
         std::string filename;
         DOUBLE timeout = qvkvm::current_time_seconds() + .5f;

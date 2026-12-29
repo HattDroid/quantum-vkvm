@@ -1230,6 +1230,19 @@ XWindowsScreen::handle_system_event(const Event& event)
         }
         else if (haveData) {
 			if (cookie->evtype == XI_RawMotion) {
+				// skip the pointer query (a server round trip) when another
+				// raw motion is already queued: the last one reads the final
+				// position and the delta adds up the same
+				if (m_impl->XPending(m_display) > 0) {
+					XEvent next;
+					m_impl->XPeekEvent(m_display, &next);
+					if (next.xcookie.type == GenericEvent &&
+						next.xcookie.extension == xi_opcode &&
+						next.xcookie.evtype == XI_RawMotion) {
+						m_impl->XFreeEventData(m_display, cookie);
+						return;
+					}
+				}
 				// Get current pointer's position
 				XMotionEvent xmotion;
 				xmotion.type = MotionNotify;

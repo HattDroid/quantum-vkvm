@@ -19,11 +19,6 @@
 #pragma once
 
 #include <ws2tcpip.h>
-// declare no functions in winsock2
-#ifndef INCL_WINSOCK_API_PROTOTYPES
-#define INCL_WINSOCK_API_PROTOTYPES 0
-#endif
-#define INCL_WINSOCK_API_TYPEDEFS 0
 
 #include "arch/IArchNetwork.h"
 #include "arch/IArchMultithread.h"
@@ -91,17 +86,12 @@ public:
     virtual ArchNetAddress copyAddr(ArchNetAddress);
     virtual ArchNetAddress nameToAddr(const std::string&);
     virtual void closeAddr(ArchNetAddress);
-    virtual std::string addrToName(ArchNetAddress);
     virtual std::string addrToString(ArchNetAddress);
     virtual EAddressFamily getAddrFamily(ArchNetAddress);
     virtual void setAddrPort(ArchNetAddress, int port);
-    virtual int getAddrPort(ArchNetAddress);
-    virtual bool isAnyAddr(ArchNetAddress);
     virtual bool isEqualAddr(ArchNetAddress, ArchNetAddress);
 
 private:
-    void initModule(HMODULE);
-
     void setBlockingOnSocket(SOCKET, bool blocking);
 
     void throwError(int);

@@ -221,8 +221,21 @@ private: // HACK
     bool isModifierRepeat(KeyModifierMask oldState,
                             KeyModifierMask state, WPARAM wParam) const;
 
-    // send drag info and data back to server
+    // waits for the file dragged off this screen (up to half a second),
+    // then posts MSWINDOWS_SCREEN_DRAG_INFO_READY
     void send_drag_thread();
+
+public:
+    //! What send_drag_thread() found
+    struct DragInfoReady {
+        std::string m_info;            // "name,size," (see DragInformation)
+        std::uint32_t m_fileCount = 0;
+        std::string m_filename;
+    };
+
+private:
+    void handle_drag_info_ready(const Event& event);
+    void fakeDragRelease();
 
 private:
     struct HotKeyItem {
@@ -347,6 +360,8 @@ private:
     // on destruction (it was never initialized, joined or freed)
     Thread* m_sendDragThread = nullptr;
     void finishSendDragThread();
+    // the thread that owns the windows and runs the event loop
+    DWORD m_mainThreadID = 0;
 
     PrimaryKeyDownList m_primaryKeyDownList;
 };

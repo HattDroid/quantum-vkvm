@@ -88,7 +88,6 @@ public:
     virtual void installDaemon();
     virtual void uninstallDaemon();
     virtual int daemonize(const char* name, DaemonFunc func);
-    virtual bool canInstallDaemon(const char* name);
     virtual bool isDaemonInstalled(const char* name);
     std::string commandLine() const { return m_commandLine; }
 

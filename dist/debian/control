@@ -9,8 +9,6 @@ Build-Depends:
  libglib2.0-dev,
  libgmock-dev,
  libgtest-dev,
- libice-dev,
- libsm-dev,
  libssl-dev,
  libxinerama-dev,
  libxkbcommon-dev,

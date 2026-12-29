@@ -180,8 +180,6 @@ private:
 
 	void				addKeyEntry(qvkvm::KeyMap& keyMap, qvkvm::KeyMap::KeyItem& item);
 
-	void				init();
-
 private:
 	// not implemented
 	MSWindowsKeyState(const MSWindowsKeyState&);
@@ -217,16 +215,6 @@ private:
 	bool				m_useSavedModifiers;
 	KeyModifierMask		m_savedModifiers;
 	KeyModifierMask		m_originalSavedModifiers;
-
-	// pointer to ToUnicodeEx.  on win95 family this will be nullptr.
-	typedef int (WINAPI *ToUnicodeEx_t)(UINT wVirtKey,
-										UINT wScanCode,
-										PBYTE lpKeyState,
-										LPWSTR pwszBuff,
-										int cchBuff,
-										UINT wFlags,
-										HKL dwhkl);
-	ToUnicodeEx_t		m_ToUnicodeEx;
 
 	static const KeyID	s_virtualKey[];
 };

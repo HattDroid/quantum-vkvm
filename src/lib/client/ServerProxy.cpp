@@ -341,17 +341,16 @@ ServerProxy::EResult ServerProxy::parseMessage(const std::uint8_t* code)
         return kUnknown;
     }
 
-    // send a reply.  this is intended to work around a delay when
-    // running a linux server and an OS X (any BSD?) client.  the
-    // client waits to send an ACK (if the system control flag
-    // net.inet.tcp.delayed_ack is 1) in hopes of piggybacking it
-    // on a data packet.  we provide that packet here.  i don't
-    // know why a delayed ACK should cause the server to wait since
-    // TCP_NODELAY is enabled.
-    // one reply per batch of messages is enough for that: it used to be
-    // one per message, i.e. a packet back to the server for every mouse
-    // motion.  handle_data() sends it.
+    // send a reply, only from macOS and the BSDs: their delayed ACK
+    // (net.inet.tcp.delayed_ack) holds the ACK back hoping to piggyback it
+    // on data, and a burst of small messages can then stall the server
+    // until it comes.  the reply is that data.  Linux and Windows clients
+    // ACK quickly enough, and the reply cost the server a wake up for each
+    // batch.  one reply per batch is enough: handle_data() sends it.
+#if defined(__APPLE__) || defined(__FreeBSD__) || defined(__OpenBSD__) || \
+    defined(__NetBSD__) || defined(__DragonFly__)
     m_replyPending = true;
+#endif
 
     return kOkay;
 }
@@ -596,11 +595,12 @@ ServerProxy::setClipboard()
         clipboard.unmarshall(m_receivingClipboard, 0);
         m_client->setClipboard(id, &clipboard);
 
-        // keep it in case another clipboard is to mirror it.  move it: a
+        // keep it in case the selection is to mirror it.  move it: a
         // second copy used to stay in the receive buffer until the next
-        // transfer
-        if (id < kClipboardEnd) {
-            m_receivedClipboard[id] = std::move(m_receivingClipboard);
+        // transfer.  nothing else ever reads it, so the selection and, with
+        // mirroring off, the clipboard aren't kept
+        if (id == kClipboardClipboard && m_client->mirrorSelection()) {
+            m_receivedClipboard = std::move(m_receivingClipboard);
         }
         std::string().swap(m_receivingClipboard);
 
@@ -615,9 +615,9 @@ ServerProxy::setClipboard()
         // was sent as.  the server only sends this if we asked for it.
         ClipboardID source = ClipboardChunk::getMirrorSource();
         LOG_DEBUG("clipboard %d mirrors clipboard %d", id, source);
-        if (m_client->mirrorSelection()) {
+        if (m_client->mirrorSelection() && source == kClipboardClipboard) {
             Clipboard clipboard;
-            clipboard.unmarshall(m_receivedClipboard[source], 0);
+            clipboard.unmarshall(m_receivedClipboard, 0);
             m_client->setClipboard(id, &clipboard);
         }
     }

@@ -169,6 +169,8 @@ Server::Server(
                           [this](const auto& e){ handle_lock_cursor_to_screen_event(e); });
     m_events->add_handler(EventType::SERVER_PRIMARY_CLIPBOARD_READ, this,
                           [this](const auto& e){ handle_primary_clipboard_read(e); });
+    m_events->add_handler(EventType::SERVER_DRAG_INFO_READY, this,
+                          [this](const auto& e){ handle_drag_info_ready(e); });
     m_events->add_handler(EventType::PRIMARY_SCREEN_FAKE_INPUT_BEGIN, &input_filter_,
                           [this](const auto& e){ handle_fake_input_begin_event(); });
     m_events->add_handler(EventType::PRIMARY_SCREEN_FAKE_INPUT_END, &input_filter_,
@@ -233,6 +235,7 @@ Server::~Server()
 		m_clipboardReadThread.join();
 	}
     m_events->remove_handler(EventType::SERVER_PRIMARY_CLIPBOARD_READ, this);
+    m_events->remove_handler(EventType::SERVER_DRAG_INFO_READY, this);
 	stopSwitch();
 
 	// force immediate disconnection of secondary clients
@@ -2151,8 +2154,10 @@ bool Server::onMouseMovePrimary(std::int32_t x, std::int32_t y)
 					finish_thread(m_sendDragInfoThread, false);
 				}
 				if (m_sendDragInfoThread == nullptr) {
-                    m_sendDragInfoThread = new Thread([this, newScreen]()
-                                                      { send_drag_info_thread(newScreen); });
+					// by name: the screen may disconnect before the thread is done
+					std::string screen = getName(newScreen);
+                    m_sendDragInfoThread = new Thread([this, screen]()
+                                                      { send_drag_info_thread(screen); });
 				}
 
 				return false;
@@ -2168,15 +2173,28 @@ bool Server::onMouseMovePrimary(std::int32_t x, std::int32_t y)
 	return false;
 }
 
-void Server::send_drag_info_thread(BaseClientProxy* newScreen)
+void Server::send_drag_info_thread(std::string screen)
 {
-	m_dragFileList.clear();
-    std::string& dragFileList = m_screen->getDraggingFilename();
-	if (!dragFileList.empty()) {
+	DragInfoReady ready;
+	ready.m_screen = std::move(screen);
+	const std::string& filename = m_screen->getDraggingFilename();
+	if (!filename.empty()) {
 		DragInformation di;
-		di.setFilename(dragFileList);
-		m_dragFileList.push_back(di);
+		di.setFilename(filename);
+		DragFileList fileList;
+		fileList.push_back(di);
+		ready.m_fileCount = DragInformation::setupDragInfo(fileList, ready.m_info);
 	}
+
+	// the main thread sends it: a socket write from here could land in the
+	// middle of a message the main thread is writing
+	m_events->add_event(EventType::SERVER_DRAG_INFO_READY, this,
+						create_event_data<DragInfoReady>(std::move(ready)));
+}
+
+void Server::handle_drag_info_ready(const Event& event)
+{
+	const auto& ready = event.get_data_as<DragInfoReady>();
 
 #if defined(__APPLE__)
 	// on mac it seems that after faking a LMB up, system would signal back
@@ -2186,26 +2204,16 @@ void Server::send_drag_info_thread(BaseClientProxy* newScreen)
 	m_ignoreFileTransfer = true;
 #endif
 
-	// send drag file info to client if there is any
-	if (m_dragFileList.size() > 0) {
-		sendDragInfo(newScreen);
-		m_dragFileList.clear();
+	// send drag file info to the client if there is any and it's still here
+	auto index = m_clients.find(ready.m_screen);
+	if (ready.m_fileCount > 0 && index != m_clients.end()) {
+		LOG_DEBUG2("sending drag information to client");
+		LOG_DEBUG3("dragging file list: %s", ready.m_info.c_str());
+		LOG_DEBUG3("dragging file list string size: %zu", ready.m_info.size());
+		index->second->sendDragInfo(ready.m_fileCount, ready.m_info.data(),
+									ready.m_info.size());
 	}
 	m_waitDragInfoThread = false;
-}
-
-void
-Server::sendDragInfo(BaseClientProxy* newScreen)
-{
-    std::string infoString;
-    std::uint32_t fileCount = DragInformation::setupDragInfo(m_dragFileList, infoString);
-
-	if (fileCount > 0) {
-		LOG_DEBUG2("sending drag information to client");
-		LOG_DEBUG3("dragging file list: %s", infoString.c_str());
-		LOG_DEBUG3("dragging file list string size: %zu", infoString.size());
-		newScreen->sendDragInfo(fileCount, infoString.data(), infoString.size());
-	}
 }
 
 void Server::onMouseMoveSecondary(std::int32_t dx, std::int32_t dy)
@@ -2651,7 +2659,7 @@ void Server::send_file_thread(const char* filename)
 	}
 }
 
-void Server::dragInfoReceived(std::uint32_t fileNum, std::string content)
+void Server::dragInfoReceived(std::uint32_t fileNum, const std::string& content)
 {
 	if (!m_args.m_enableDragDrop) {
 		LOG_DEBUG("drag drop not enabled, ignoring drag info.");

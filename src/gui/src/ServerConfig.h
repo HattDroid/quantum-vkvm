@@ -72,12 +72,11 @@ class ServerConfig : public BaseConfig
         bool save(const QString& fileName) const;
         void save(QIODevice& file) const;
         int numScreens() const;
-        int autoAddScreen(const QString name);
+        int autoAddScreen(const QString& name);
 
     protected:
         QSettings& settings() { return *m_pSettings; }
         std::vector<Screen>& screens() { return m_Screens; }
-        void setScreens(const std::vector<Screen>& screens) { m_Screens = screens; }
         void addScreen(const Screen& screen) { m_Screens.push_back(screen); }
         void setNumColumns(int n) { m_NumColumns = n; }
         void setNumRows(int n) { m_NumRows = n; }

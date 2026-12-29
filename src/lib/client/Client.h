@@ -81,13 +81,13 @@ public:
     virtual void handshakeComplete();
 
     //! Received drag information
-    void dragInfoReceived(std::uint32_t fileNum, std::string data);
+    void dragInfoReceived(std::uint32_t fileNum, const std::string& data);
 
     //! Create a new thread and use it to send file to Server
     void sendFileToServer(const char* filename);
 
     //! Send dragging file information back to server
-    void sendDragInfo(std::uint32_t fileCount, std::string& info, size_t size);
+    void sendDragInfo(std::uint32_t fileCount, const std::string& info, size_t size);
 
 
     //@}

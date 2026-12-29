@@ -21,7 +21,6 @@
 #include <QFontDatabase>
 
 #include <QTextDocument>
-#include <QTimer>
 
 #define LOGWINDOW_REFRESH_MSECS 100
 
@@ -52,38 +51,45 @@ LogWindow::LogWindow(QWidget *parent) :
     // This caps the memory use around 40 to 50MB
     ui_->m_pLogOutput->setMaximumBlockCount(10000);
 
-    // Use a timer to flush the buffer every 100 milliseconds
-    QTimer* timer = new QTimer(this);
-    connect(timer, &QTimer::timeout, this, &LogWindow::flushBuffer);
-    timer->start(LOGWINDOW_REFRESH_MSECS);
+    // lines are batched and shown at most 100 ms after they arrive
+    flush_timer_.setSingleShot(true);
+    flush_timer_.setInterval(LOGWINDOW_REFRESH_MSECS);
+    connect(&flush_timer_, &QTimer::timeout, this, &LogWindow::flushBuffer);
+}
+
+void LogWindow::append(const QString& line)
+{
+    buffer_.append(line);
+    if (!flush_timer_.isActive())
+        flush_timer_.start();
 }
 
 void LogWindow::startNewInstance()
 {
-    // put a space between last log output and new instance.  (checking only
-    // the buffer, flushed every 100 ms, almost never did)
+    // put a space between last log output and new instance (the buffer
+    // alone is flushed within 100 ms, so check the document too)
     if (!buffer_.isEmpty() || !ui_->m_pLogOutput->document()->isEmpty())
         appendRaw("");
 }
 
 void LogWindow::appendInfo(const QString& text)
 {
-    buffer_.append(s_info_line.arg(getTimeStamp(),text));
+    append(s_info_line.arg(getTimeStamp(), text));
 }
 
 void LogWindow::appendDebug(const QString& text)
 {
-    buffer_.append(s_debug_line.arg(getTimeStamp(),text));
+    append(s_debug_line.arg(getTimeStamp(), text));
 }
 
 void LogWindow::appendError(const QString& text)
 {
-    buffer_.append(s_error_line.arg(getTimeStamp(),text));
+    append(s_error_line.arg(getTimeStamp(), text));
 }
 
 void LogWindow::appendRaw(const QString& text)
 {
-    buffer_.append(s_text_line.arg(text));
+    append(s_text_line.arg(text));
 }
 
 void LogWindow::flushBuffer()

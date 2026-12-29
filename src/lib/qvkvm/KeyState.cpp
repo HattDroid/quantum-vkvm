@@ -873,6 +873,15 @@ KeyState::updateModifierKeyState(KeyButton button,
                 const ModifierToKeys& oldModifiers,
                 const ModifierToKeys& newModifiers)
 {
+    // nearly every key leaves the modifiers as they were: then nothing was
+    // pressed or released, so skip building the four maps below
+    if (oldModifiers.size() == newModifiers.size() &&
+        std::equal(oldModifiers.begin(), oldModifiers.end(), newModifiers.begin(),
+                   [](const ModifierToKeys::value_type& a, const ModifierToKeys::value_type& b)
+                   { return a.first == b.first && a.second.m_button == b.second.m_button; })) {
+        return;
+    }
+
     // get the pressed modifier buttons before and after
     qvkvm::KeyMap::ButtonToKeyMap oldKeys, newKeys;
     for (auto i = oldModifiers.begin(); i != oldModifiers.end(); ++i) {

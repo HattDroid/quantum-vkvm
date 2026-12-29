@@ -111,29 +111,17 @@ bool ZeroconfService::registerService(bool server)
     bool result = true;
 
     if (!m_ServiceRegistered) {
-        if (!m_zeroconfServer.listen()) {
-            QMessageBox::critical(nullptr, tr("Zero configuration service"),
-                tr("Unable to start the zeroconf: %1.")
-                .arg(m_zeroconfServer.errorString()));
-            result = false;
-        }
-        else {
-            zeroconf_register_ = std::make_unique<ZeroconfRegister>(this);
-            if (server) {
-                zeroconf_register_->registerService(
-                    ZeroconfRecord(tr("%1").arg(m_pMainWindow->getScreenName()),
-                    QLatin1String(m_ServerServiceName), QString()),
-                    m_zeroconfServer.serverPort());
-            }
-            else {
-                zeroconf_register_->registerService(
-                    ZeroconfRecord(tr("%1").arg(m_pMainWindow->getScreenName()),
-                    QLatin1String(m_ClientServiceName), QString()),
-                    m_zeroconfServer.serverPort());
-            }
+        // peers only use the advertised name (nothing resolves the record),
+        // so advertise the core's port instead of listening on a port of
+        // our own just to have one
+        const auto port = static_cast<quint16>(m_pMainWindow->appConfig().port());
+        zeroconf_register_ = std::make_unique<ZeroconfRegister>(this);
+        zeroconf_register_->registerService(
+            ZeroconfRecord(m_pMainWindow->getScreenName(),
+                QLatin1String(server ? m_ServerServiceName : m_ClientServiceName), QString()),
+            port);
 
-            m_ServiceRegistered = true;
-        }
+        m_ServiceRegistered = true;
     }
 
     return result;

@@ -775,7 +775,7 @@ void Client::write_to_drop_dir_thread()
                     m_receivedFileData);
 }
 
-void Client::dragInfoReceived(std::uint32_t fileNum, std::string data)
+void Client::dragInfoReceived(std::uint32_t fileNum, const std::string& data)
 {
     // TODO: fix duplicate function from CServer
     if (!m_args.m_enableDragDrop) {
@@ -819,7 +819,7 @@ void Client::send_file_thread(const char* filename)
     }
 }
 
-void Client::sendDragInfo(std::uint32_t fileCount, std::string& info, size_t size)
+void Client::sendDragInfo(std::uint32_t fileCount, const std::string& info, size_t size)
 {
     // (a drag that ends while not connected to the server)
     if (m_server == nullptr) {

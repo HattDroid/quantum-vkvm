@@ -32,7 +32,7 @@ DragInformation::DragInformation() :
 }
 
 void DragInformation::parseDragInfo(DragFileList& dragFileList, std::uint32_t fileNum,
-                                    std::string data)
+                                    const std::string& data)
 {
     size_t startPos = 0;
     size_t findResult1 = 0;
@@ -98,7 +98,7 @@ void DragInformation::parseDragInfo(DragFileList& dragFileList, std::uint32_t fi
     }
 }
 
-std::string DragInformation::getDragFileExtension(std::string filename)
+std::string DragInformation::getDragFileExtension(const std::string& filename)
 {
     size_t findResult = std::string::npos;
     findResult = filename.find_last_of(".", filename.size());
@@ -134,7 +134,7 @@ DragInformation::setupDragInfo(DragFileList& fileList, std::string& output)
     return count;
 }
 
-bool DragInformation::isFileValid(std::string filename)
+bool DragInformation::isFileValid(const std::string& filename)
 {
     bool result = false;
     // names are UTF-8 (opening them as narrow strings used the ANSI code

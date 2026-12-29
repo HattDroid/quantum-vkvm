@@ -64,7 +64,7 @@ class Action
         void setType(int t) { type_ = t; }
 
         const QStringList& typeScreenNames() const { return type_screen_names_; }
-        void appendTypeScreenName(QString name) { type_screen_names_.append(name); }
+        void appendTypeScreenName(const QString& name) { type_screen_names_.append(name); }
         void clearTypeScreenNames() { type_screen_names_.clear(); }
 
         const QString& switchScreenName() const { return switch_screen_name_; }

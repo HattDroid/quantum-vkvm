@@ -32,8 +32,8 @@ public slots:
     void generateCertificate();
 
 Q_SIGNALS:
-    void error(QString e);
-    void info(QString i);
+    void error(const QString& e);
+    void info(const QString& i);
     void generateFinished();
 
 private:

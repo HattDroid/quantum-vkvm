@@ -20,13 +20,9 @@
 
 #include "platform/XWindowsClipboardTextConverter.h"
 #include "platform/XWindowsClipboardUCS2Converter.h"
-#include "platform/XWindowsClipboardUTF8Converter.h"
 #include "platform/XWindowsClipboardHTMLConverter.h"
 #include "platform/XWindowsClipboardBMPConverter.h"
-#include "platform/XWindowsClipboardJPGConverter.h"
-#include "platform/XWindowsClipboardPNGConverter.h"
-#include "platform/XWindowsClipboardTIFConverter.h"
-#include "platform/XWindowsClipboardWEBPConverter.h"
+#include "platform/XWindowsClipboardPassthroughConverter.h"
 #include "platform/XWindowsUtil.h"
 #include "mt/Thread.h"
 #include "arch/Arch.h"
@@ -40,6 +36,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
 #include <vector>
 
 namespace qvkvm {
@@ -84,21 +81,24 @@ XWindowsClipboard::XWindowsClipboard(IXWindowsImpl* impl, Display* display,
     }
 
     // add converters, most desired first
-    m_converters.push_back(new XWindowsClipboardPNGConverter(m_display));
-    m_converters.push_back(new XWindowsClipboardWEBPConverter(m_display));
-    m_converters.push_back(new XWindowsClipboardJPGConverter(m_display));
-    m_converters.push_back(new XWindowsClipboardTIFConverter(m_display));
+    using Passthrough = XWindowsClipboardPassthroughConverter;
+    m_converters.push_back(new Passthrough(m_display, "image/png", IClipboard::kPNG,
+                                           &Passthrough::is_png));
+    m_converters.push_back(new Passthrough(m_display, "image/webp", IClipboard::kWebp,
+                                           &Passthrough::is_webp));
+    m_converters.push_back(new Passthrough(m_display, "image/jpeg", IClipboard::kJpeg,
+                                           &Passthrough::is_jpeg));
+    m_converters.push_back(new Passthrough(m_display, "image/tiff", IClipboard::kTiff,
+                                           &Passthrough::is_tiff));
     m_converters.push_back(new XWindowsClipboardBMPConverter(m_display));
     m_converters.push_back(new XWindowsClipboardHTMLConverter(m_display,
                                 "text/html"));
     m_converters.push_back(new XWindowsClipboardHTMLConverter(m_display,
                                 "application/x-moz-nativehtml"));
-    m_converters.push_back(new XWindowsClipboardUTF8Converter(m_display,
-                                "text/plain;charset=UTF-8"));
-    m_converters.push_back(new XWindowsClipboardUTF8Converter(m_display,
-                                "text/plain;charset=utf-8"));
-    m_converters.push_back(new XWindowsClipboardUTF8Converter(m_display,
-                                "UTF8_STRING"));
+    for (const char* name : {"text/plain;charset=UTF-8", "text/plain;charset=utf-8", "UTF8_STRING"}) {
+        m_converters.push_back(new Passthrough(m_display, name, IClipboard::kText,
+                                               &Passthrough::is_not_empty));
+    }
     m_converters.push_back(new XWindowsClipboardUCS2Converter(m_display,
                                 "text/plain;charset=ISO-10646-UCS-2"));
     m_converters.push_back(new XWindowsClipboardUCS2Converter(m_display,

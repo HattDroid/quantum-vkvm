@@ -186,35 +186,6 @@ sprintf(const char* fmt, ...)
     return result;
 }
 
-void
-findReplaceAll(
-    std::string& subject,
-    const std::string& find,
-    const std::string& replace)
-{
-    // an empty string is found everywhere: it looped forever
-    if (find.empty()) {
-        return;
-    }
-    size_t pos = 0;
-    while ((pos = subject.find(find, pos)) != std::string::npos) {
-         subject.replace(pos, find.length(), replace);
-         pos += replace.length();
-    }
-}
-
-std::string
-removeFileExt(std::string filename)
-{
-    size_t dot = filename.find_last_of('.');
-
-    if (dot == std::string::npos) {
-        return filename;
-    }
-
-    return filename.substr(0, dot);
-}
-
 std::string to_hex(const std::vector<std::uint8_t>& subject, int width, const char fill)
 {
     std::stringstream ss;
@@ -262,22 +233,8 @@ uppercase(std::string& subject)
                    [](char c) { return static_cast<char>(::toupper(static_cast<unsigned char>(c))); });
 }
 
-void
-removeChar(std::string& subject, const char c)
-{
-    subject.erase(std::remove(subject.begin(), subject.end(), c), subject.end());
-}
-
-std::string
-sizeTypeToString(size_t n)
-{
-    std::stringstream ss;
-    ss << n;
-    return ss.str();
-}
-
 size_t
-stringToSizeType(std::string string)
+stringToSizeType(const std::string& string)
 {
     std::istringstream iss(string);
     size_t value = 0;
@@ -285,28 +242,6 @@ stringToSizeType(std::string string)
         return 0;
     }
     return value;
-}
-
-std::vector<std::string>
-splitString(std::string string, const char c)
-{
-    std::vector<std::string> results;
-
-    size_t head = 0;
-    size_t separator = string.find(c);
-    while (separator != std::string::npos) {
-        if (head!=separator) {
-            results.push_back(string.substr(head, separator - head));
-        }
-        head = separator + 1;
-        separator = string.find(c, head);
-    }
-
-    if (head < string.size()) {
-        results.push_back(string.substr(head, string.size() - head));
-    }
-
-    return results;
 }
 
 //

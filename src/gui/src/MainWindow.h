@@ -96,12 +96,12 @@ class MainWindow : public QMainWindow
         ServerConfig& serverConfig() { return m_ServerConfig; }
         void showConfigureServer(const QString& message);
         void showConfigureServer() { showConfigureServer(""); }
-        void autoAddScreen(const QString name);
+        void autoAddScreen(const QString& name);
         void updateZeroconfService();
-        void serverDetected(const QString name);
+        void serverDetected(const QString& name);
 
     Q_SIGNALS:
-        void requestLanguageChange(QString newLanguage);
+        void requestLanguageChange(const QString& newLanguage);
 
 public slots:
         void appendLogRaw(const QString& text);
@@ -157,7 +157,7 @@ public slots:
         bool event(QEvent* event) override;
         void retranslateMenuBar();
 #if defined(Q_OS_WIN)
-        bool isServiceRunning(QString name);
+        bool isServiceRunning(const QString& name);
         // start or stop the Quantum vKVM service; true if done
         bool controlService(bool start);
         // start the service if needed and connect to it
@@ -217,7 +217,7 @@ public slots:
 
 private slots:
     void on_m_pCheckBoxAutoConfig_toggled(bool checked);
-    void comboServerList_currentIndexChanged(QString );
+    void comboServerList_currentIndexChanged(const QString&);
     void on_m_pButtonReload_clicked();
 
 };

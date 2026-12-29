@@ -83,12 +83,9 @@ public:
     ArchNetAddress copyAddr(ArchNetAddress) override;
     ArchNetAddress nameToAddr(const std::string&) override;
     void closeAddr(ArchNetAddress) override;
-    std::string addrToName(ArchNetAddress) override;
     std::string addrToString(ArchNetAddress) override;
     EAddressFamily getAddrFamily(ArchNetAddress) override;
     void setAddrPort(ArchNetAddress, int port) override;
-    int getAddrPort(ArchNetAddress) override;
-    bool isAnyAddr(ArchNetAddress) override;
     bool isEqualAddr(ArchNetAddress, ArchNetAddress) override;
 
 private:

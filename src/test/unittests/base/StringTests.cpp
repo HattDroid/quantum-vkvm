@@ -33,17 +33,6 @@ TEST(StringTests, format_formatWithArguments_formatedString)
     EXPECT_EQ("%answer=42", result);
 }
 
-TEST(StringTests, findReplaceAll_inputString_replacedString)
-{
-    std::string subject = "foobar";
-    std::string find = "bar";
-    std::string replace = "baz";
-
-    string::findReplaceAll(subject, find, replace);
-
-    EXPECT_EQ("foobaz", subject);
-}
-
 TEST(StringTests, sprintf_formatWithArgument_formatedString)
 {
     const char* format = "%s=%d";
@@ -100,25 +89,6 @@ TEST(StringTests, uppercase_lowercaseInput_uppercaseOutput)
     EXPECT_EQ("12FOO3BAR", subject);
 }
 
-TEST(StringTests, removeChar_inputString_removeAllSpecifiedCharactors)
-{
-    std::string subject = "foobar";
-    const char c = 'o';
-
-    string::removeChar(subject, c);
-
-    EXPECT_EQ("fbar", subject);
-}
-
-TEST(StringTests, intToString_inputInt_outputString)
-{
-    size_t value = 123;
-
-    std::string number = string::sizeTypeToString(value);
-
-    EXPECT_EQ("123", number);
-}
-
 TEST(StringTests, stringToUint_inputString_outputInt)
 {
     std::string number = "123";
@@ -126,81 +96,6 @@ TEST(StringTests, stringToUint_inputString_outputInt)
     size_t value = string::stringToSizeType(number);
 
     EXPECT_EQ(123u, value);
-}
-
-TEST(StringTests, splitString_twoSeparator_returnThreeParts)
-{
-    std::string string = "stub1:stub2:stub3";
-
-    std::vector<std::string> results = string::splitString(string, ':');
-
-    EXPECT_EQ(3u, results.size());
-    EXPECT_EQ("stub1", results[0]);
-    EXPECT_EQ("stub2", results[1]);
-    EXPECT_EQ("stub3", results[2]);
-}
-
-TEST(StringTests, splitString_oneSeparator_returnTwoParts)
-{
-    std::string string = "stub1:stub2";
-
-    std::vector<std::string> results = string::splitString(string, ':');
-
-    EXPECT_EQ(2u, results.size());
-    EXPECT_EQ("stub1", results[0]);
-    EXPECT_EQ("stub2", results[1]);
-}
-
-TEST(StringTests, splitString_noSeparator_returnOriginalString)
-{
-    std::string string = "stub1";
-
-    std::vector<std::string> results = string::splitString(string, ':');
-
-    EXPECT_EQ(1u, results.size());
-    EXPECT_EQ("stub1", results[0]);
-}
-
-TEST(StringTests, splitString_emptyString_returnEmptyVector)
-{
-    std::string string;
-
-    std::vector<std::string> results = string::splitString(string, ':');
-
-    EXPECT_EQ(0u, results.size());
-}
-
-TEST(StringTests, splitString_tailSeparator_returnTwoParts)
-{
-    std::string string = "stub1:stub2:";
-
-    std::vector<std::string> results = string::splitString(string, ':');
-
-    EXPECT_EQ(2u, results.size());
-    EXPECT_EQ("stub1", results[0]);
-    EXPECT_EQ("stub2", results[1]);
-}
-
-TEST(StringTests, splitString_headSeparator_returnTwoParts)
-{
-    std::string string = ":stub1:stub2";
-
-    std::vector<std::string> results = string::splitString(string, ':');
-
-    EXPECT_EQ(2u, results.size());
-    EXPECT_EQ("stub1", results[0]);
-    EXPECT_EQ("stub2", results[1]);
-}
-
-TEST(StringTests, splitString_headAndTailSeparators_returnTwoParts)
-{
-    std::string string = ":stub1:stub2:";
-
-    std::vector<std::string> results = string::splitString(string, ':');
-
-    EXPECT_EQ(2u, results.size());
-    EXPECT_EQ("stub1", results[0]);
-    EXPECT_EQ("stub2", results[1]);
 }
 
 } // namespace qvkvm

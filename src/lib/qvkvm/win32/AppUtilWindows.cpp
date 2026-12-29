@@ -171,7 +171,10 @@ AppUtilWindows::run(int argc, char** argv)
     ArchMiscWindows::setInstanceWin32(GetModuleHandle(nullptr));
 
     MSWindowsScreen::init(ArchMiscWindows::instanceWin32());
-    Thread::getCurrentThread().setPriority(-14);
+    // high priority class, highest thread priority: input stays responsive
+    // under load.  (-14 was the realtime class with a time critical thread,
+    // which a busy loop could use to starve the whole system)
+    Thread::getCurrentThread().setPriority(-7);
 
     StartupFunc startup;
     if (ArchMiscWindows::wasLaunchedAsService()) {

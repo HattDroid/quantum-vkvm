@@ -21,6 +21,7 @@
 #include "base/EventTarget.h"
 #include "qvkvm/IPlatformScreen.h"
 #include "qvkvm/DragInformation.h"
+#include <atomic>
 #include <stdexcept>
 
 namespace qvkvm {
@@ -86,7 +87,8 @@ protected:
 
 protected:
     std::string m_draggingFilename;
-    bool m_draggingStarted;
+    // set and cleared by the drag threads too
+    std::atomic<bool> m_draggingStarted;
     bool m_fakeDraggingStarted;
 };
 

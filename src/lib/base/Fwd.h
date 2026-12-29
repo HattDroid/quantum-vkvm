@@ -51,7 +51,6 @@ class FileLogOutputter;
 class SystemLogOutputter;
 class SystemLogger;
 class BufferedLogOutputter;
-class MesssageBoxLogOutputter;
 
 // SimpleEventQueueBuffer.h
 class SimpleEventQueueBuffer;

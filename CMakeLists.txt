@@ -160,10 +160,9 @@ if (UNIX)
 
         if (QVKVM_BUILD_X11)
             pkg_check_modules (XLIB REQUIRED x11 xext xrandr xinerama xtst xi)
-            pkg_check_modules (ICE REQUIRED ice sm)
-            include_directories (${XLIB_INCLUDE_DIRS} ${ICE_INCLUDE_DIRS})
+            include_directories (${XLIB_INCLUDE_DIRS})
 
-            list(APPEND libs ${XLIB_LINK_LIBRARIES} ${ICE_LINK_LIBRARIES})
+            list(APPEND libs ${XLIB_LINK_LIBRARIES})
 
             set (HAVE_X11 1)
         endif()
@@ -239,6 +238,15 @@ elseif (${CMAKE_SYSTEM_NAME} MATCHES "Windows")
         /D_XKEYCHECK_H
     )
     set (BUILD_MSWINDOWS 1)
+endif()
+
+# link time optimization for Release builds on Windows and macOS
+if (WIN32 OR APPLE)
+    include(CheckIPOSupported)
+    check_ipo_supported(RESULT QVKVM_IPO_SUPPORTED LANGUAGES CXX)
+    if (QVKVM_IPO_SUPPORTED)
+        set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE ON)
+    endif()
 endif()
 
 include_directories(SYSTEM "${CMAKE_SOURCE_DIR}/ext/gulrak-filesystem/include")

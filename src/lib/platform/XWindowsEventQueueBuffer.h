@@ -25,8 +25,8 @@
 #include "XWindowsImpl.h"
 
 #include <X11/Xlib.h>
+#include <deque>
 #include <mutex>
-#include <vector>
 
 namespace qvkvm {
 
@@ -45,20 +45,21 @@ public:
     bool isEmpty() const override;
 
 private:
-    void flush();
-
     int getPendingCountLocked();
 
 private:
-    typedef std::vector<XEvent> EventList;
     IXWindowsImpl* m_impl;
 
     mutable std::mutex  mutex_;
     Display* m_display;
-    Window m_window;
-    Atom m_userEvent;
     XEvent m_event;
-    EventList m_postedEvents;
+    // our own events.  they used to be sent through the X server as client
+    // messages and read back (a round trip through Xorg per event); now
+    // they stay here and the pipe wakes a waiting thread
+    std::deque<std::uint32_t> m_userEvents;
+    // the last event returned was one of ours: with both kinds waiting,
+    // they take turns, so neither delays the other
+    bool m_lastWasUser = false;
     bool m_waiting;
     int m_pipefd[2];
     IEventQueue* m_events;

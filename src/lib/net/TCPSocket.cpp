@@ -508,7 +508,6 @@ TCPSocket::discardWrittenData(int bytesWrote)
 {
     m_outputBuffer.pop(bytesWrote);
     if (m_outputBuffer.getSize() == 0) {
-        sendEvent(EventType::STREAM_OUTPUT_FLUSHED);
         is_flushed_ = true;
         flushed_cv_.notify_all();
     }

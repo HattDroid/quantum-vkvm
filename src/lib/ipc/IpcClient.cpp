@@ -86,8 +86,6 @@ IpcClient::send(const IpcMessage& message)
 
 void IpcClient::handle_connected()
 {
-    m_events->add_event(EventType::IPC_CLIENT_CONNECTED, this);
-
     IpcHelloMessage message(kIpcClientNode);
     send(message);
 }

@@ -54,9 +54,7 @@ set(GUI_SOURCE_FILES
     src/Updater.cpp
     src/ZeroconfBrowser.cpp
     src/ZeroconfRegister.cpp
-    src/ZeroconfServer.cpp
     src/ZeroconfService.cpp
-    src/ZeroconfThread.cpp
 )
 
 set(GUI_HEADER_FILES
@@ -93,9 +91,7 @@ set(GUI_HEADER_FILES
     src/ZeroconfBrowser.h
     src/ZeroconfRecord.h
     src/ZeroconfRegister.h
-    src/ZeroconfServer.h
     src/ZeroconfService.h
-    src/ZeroconfThread.h
 )
 
 set(GUI_UI_FILES

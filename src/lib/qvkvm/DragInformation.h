@@ -36,14 +36,14 @@ public:
     size_t getFilesize() { return m_filesize; }
     void setFilesize(size_t size) { m_filesize = size; }
 
-    static void parseDragInfo(DragFileList& dragFileList, std::uint32_t fileNum, std::string data);
-    static std::string getDragFileExtension(std::string filename);
+    static void parseDragInfo(DragFileList& dragFileList, std::uint32_t fileNum, const std::string& data);
+    static std::string getDragFileExtension(const std::string& filename);
     // helper function to setup drag info
     // example: filename1,filesize1,filename2,filesize2,
     // return file count
     static int setupDragInfo(DragFileList& fileList, std::string& output);
 
-    static bool isFileValid(std::string filename);
+    static bool isFileValid(const std::string& filename);
 
 private:
     static size_t stringToNum(std::string& str);

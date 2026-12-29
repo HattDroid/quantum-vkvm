@@ -39,6 +39,5 @@ struct FingerprintData {
 };
 
 const char* fingerprint_type_to_string(FingerprintType type);
-FingerprintType fingerprint_type_from_string(const std::string& type);
 
 } // namespace qvkvm

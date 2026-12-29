@@ -103,9 +103,6 @@ void IpcServer::handle_client_connecting()
                           [this](const auto& e){ handle_client_disconnected(e); });
     m_events->add_handler(EventType::IPC_CLIENT_PROXY_MESSAGE_RECEIVED, proxy,
                           [this](const auto& e){ handle_message_received(e); });
-
-    m_events->add_event(EventType::IPC_SERVER_CLIENT_CONNECTED, this,
-                        create_event_data<IpcClientProxy*>(proxy));
 }
 
 void IpcServer::handle_client_disconnected(const Event& e)

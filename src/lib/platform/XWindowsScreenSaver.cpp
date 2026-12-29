@@ -131,7 +131,10 @@ XWindowsScreenSaver::handleXEvent(const XEvent* xevent)
 {
     switch (xevent->type) {
     case CreateNotify:
-        if (m_xscreensaver == None) {
+        // the xscreensaver window is override-redirect, and so are the only
+        // windows watched below: the event says whether this one is, so
+        // ordinary windows cost no X server round trips
+        if (m_xscreensaver == None && xevent->xcreatewindow.override_redirect) {
             if (isXScreenSaver(xevent->xcreatewindow.window)) {
                 // found the xscreensaver
                 setXScreenSaver(xevent->xcreatewindow.window);
@@ -341,6 +344,7 @@ XWindowsScreenSaver::setXScreenSaver(Window window)
 
     // save window
     m_xscreensaver = window;
+    updateDisableTimer();
 
     if (m_xscreensaver != None) {
         // clear old watch list
@@ -490,11 +494,14 @@ XWindowsScreenSaver::addWatchXScreenSaver(Window window)
 void
 XWindowsScreenSaver::updateDisableTimer()
 {
-    if (m_disabled && !m_suppressDisable && m_disableTimer == nullptr) {
+    // the timer only pokes xscreensaver: without one it did nothing every
+    // 5 s.  setXScreenSaver() calls this when xscreensaver appears or goes.
+    const bool wanted = m_disabled && !m_suppressDisable && m_xscreensaver != None;
+    if (wanted && m_disableTimer == nullptr) {
         // 5 seconds should be plenty often to suppress the screen saver
         m_disableTimer = m_events->newTimer(5.0, this);
     }
-    else if ((!m_disabled || m_suppressDisable) && m_disableTimer != nullptr) {
+    else if (!wanted && m_disableTimer != nullptr) {
         m_events->deleteTimer(m_disableTimer);
         m_disableTimer = nullptr;
     }

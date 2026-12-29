@@ -96,7 +96,6 @@ private:
         double m_time;
     };
 
-    typedef std::set<EventQueueTimer*> Timers;
     typedef PriorityQueue<Timer> TimerQueue;
     // indexed by event id; a free slot holds an empty (UNKNOWN) event
     typedef std::vector<Event> EventTable;
@@ -116,7 +115,6 @@ private:
 
     // timers
     Stopwatch m_time;
-    Timers m_timers;
     TimerQueue m_timerQueue;
     TimerEvent m_timerEvent;
 

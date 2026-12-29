@@ -17,27 +17,16 @@
  */
 
 #include "qvkvm/ServerApp.h"
-#include "arch/Arch.h"
-#include "base/Log.h"
-#include "base/EventQueue.h"
+#include "qvkvm/app_main.h"
 
 #if WINAPI_MSWINDOWS
-#include "MSWindowsServerTaskBarReceiver.h"
+#include "qvkvm/ServerTaskBarReceiver.h"
 #endif
 
-namespace qvkvm {
+#include <cstdlib>
 
-#if WINAPI_XWINDOWS || WINAPI_LIBEI || WINAPI_CARBON
-CreateTaskBarReceiverFunc createTaskBarReceiver = nullptr;
-#endif
-
-int server_main(int argc, char** argv)
+int main(int argc, char** argv)
 {
-#if SYSAPI_WIN32
-    // record window instance for tray icon, etc
-    ArchMiscWindows::setInstanceWin32(GetModuleHandle(nullptr));
-#endif
-
 #ifdef __APPLE__
     /* Silence "is calling TIS/TSM in non-main thread environment" as it is a red
     herring that causes a lot of issues to be filed for the MacOS client/server.
@@ -45,26 +34,9 @@ int server_main(int argc, char** argv)
     setenv("OS_ACTIVITY_DT_MODE", "NO", true);
 #endif
 
-    Arch arch;
-    arch.init();
-
-    Log log;
-    EventQueue events;
-
-    ServerApp app(&events, createTaskBarReceiver);
-    int result = app.run(argc, argv);
-#if SYSAPI_WIN32
-    if (IsDebuggerPresent()) {
-        printf("\n\nHit a key to close...\n");
-        getchar();
-    }
+#if WINAPI_MSWINDOWS
+    return qvkvm::app_main<qvkvm::ServerApp>(argc, argv, &qvkvm::createTaskBarReceiver);
+#else
+    return qvkvm::app_main<qvkvm::ServerApp>(argc, argv, nullptr);
 #endif
-    return result;
-}
-
-} // namespace qvkvm
-
-int main(int argc, char** argv)
-{
-    return qvkvm::server_main(argc, argv);
 }

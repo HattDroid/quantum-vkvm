@@ -18,7 +18,6 @@ namespace qvkvm {
 
 // App.h
 class App;
-class MinimalApp;
 
 // AppUtil.h
 class AppUtil;
@@ -93,8 +92,6 @@ class PacketStreamFilter;
 // PlatformScreen.h
 class PlatformScreen;
 
-// PortableTaskBarReceiver.h
-class PortableTaskBarReceiver;
 
 // Screen.h
 class Screen;

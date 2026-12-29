@@ -49,7 +49,6 @@ public:
         virtual ~Condition();
 
         virtual Condition* clone() const = 0;
-        virtual std::string format() const = 0;
 
         virtual EFilterStatus match(const Event&) = 0;
 
@@ -64,12 +63,8 @@ public:
         KeystrokeCondition(KeyID key, KeyModifierMask mask);
         ~KeystrokeCondition() override;
 
-        KeyID getKey() const;
-        KeyModifierMask getMask() const;
-
         // Condition overrides
         Condition* clone() const override;
-        std::string format() const override;
         EFilterStatus match(const Event&) override;
         void enablePrimary(PrimaryClient*) override;
         void disablePrimary(PrimaryClient*) override;
@@ -87,12 +82,8 @@ public:
         MouseButtonCondition(ButtonID, KeyModifierMask mask);
         ~MouseButtonCondition() override;
 
-        ButtonID getButton() const;
-        KeyModifierMask getMask() const;
-
         // Condition overrides
         Condition* clone() const override;
-        std::string format() const override;
         EFilterStatus match(const Event&) override;
 
     private:
@@ -108,7 +99,6 @@ public:
 
         // Condition overrides
         Condition* clone() const override;
-        std::string format() const override;
         EFilterStatus match(const Event&) override;
 
     private:
@@ -137,8 +127,6 @@ public:
 
         LockCursorToScreenAction(Mode = kToggle);
 
-        Mode getMode() const;
-
         // Action overrides
         Action* clone() const override;
         std::string format() const override;
@@ -152,8 +140,6 @@ public:
     class SwitchToScreenAction : public Action {
     public:
         SwitchToScreenAction(const std::string& screen);
-
-        std::string getScreen() const;
 
         // Action overrides
         Action* clone() const override;
@@ -178,8 +164,6 @@ public:
     public:
         SwitchInDirectionAction(EDirection);
 
-        EDirection getDirection() const;
-
         // Action overrides
         Action* clone() const override;
         std::string format() const override;
@@ -197,9 +181,6 @@ public:
         KeyboardBroadcastAction(Mode = kToggle);
         KeyboardBroadcastAction(Mode, const std::set<std::string>& screens);
 
-        Mode getMode() const;
-        std::set<std::string> getScreens() const;
-
         // Action overrides
         Action* clone() const override;
         std::string format() const override;
@@ -216,9 +197,6 @@ public:
         KeystrokeAction(const IPlatformScreen::KeyInfo& info, bool press);
         ~KeystrokeAction();
 
-        void set_info(const IPlatformScreen::KeyInfo& info) { info_ = info; }
-        const IPlatformScreen::KeyInfo& get_info() const { return info_; }
-        bool isOnPress() const;
 
         // Action overrides
         Action* clone() const override;
@@ -238,9 +216,6 @@ public:
     public:
         MouseButtonAction(const IPlatformScreen::ButtonInfo& info, bool press);
         ~MouseButtonAction();
-
-        const IPlatformScreen::ButtonInfo& getInfo() const { return button_info_; }
-        bool isOnPress() const;
 
         // Action overrides
         Action* clone() const override;
@@ -264,17 +239,8 @@ public:
 
         Rule& operator=(const Rule&);
 
-        // replace the condition
-        void setCondition(Condition* adopted);
-
         // add an action to the rule
         void adoptAction(Action*, bool onActivation);
-
-        // remove an action from the rule
-        void removeAction(bool onActivation, std::uint32_t index);
-
-        // replace an action in the rule
-        void replaceAction(Action* adopted, bool onActivation, std::uint32_t index);
 
         // enable/disable
         void enable(PrimaryClient*);
@@ -282,18 +248,6 @@ public:
 
         // event handling
         bool handle_event(IEventQueue* queue, const Event&);
-
-        // convert rule to a string
-        std::string format() const;
-
-        // get the rule's condition
-        const Condition* getCondition() const;
-
-        // get number of actions
-        std::uint32_t getNumActions(bool onActivation) const;
-
-        // get action by index
-        const Action& getAction(bool onActivation, std::uint32_t index) const;
 
     private:
         void clear();
@@ -322,8 +276,6 @@ public:
 
     InputFilter&        operator=(const InputFilter&);
 
-    // add rule, adopting the condition and the actions
-    void addFilterRule(const Rule& rule);
     void add_rules(const std::vector<Rule>& rules);
     //! replace all rules
     void set_rules(const std::vector<Rule>& rules);
@@ -343,11 +295,5 @@ private:
     PrimaryClient* m_primaryClient;
     IEventQueue* m_events;
 };
-
-std::string format_rules(const std::vector<InputFilter::Rule>& rules,
-                         const std::string& line_prefix);
-
-bool are_rules_equal(const std::vector<InputFilter::Rule>& rules1,
-                     const std::vector<InputFilter::Rule>& rules2);
 
 } // namespace qvkvm

@@ -339,6 +339,7 @@ void MSWindowsDesks::fakeMouseWheel(std::int32_t xDelta, std::int32_t yDelta) co
 bool
 MSWindowsDesks::sendMessage(UINT msg, WPARAM wParam, LPARAM lParam) const
 {
+    std::lock_guard<std::mutex> send_lock(send_mutex_);
     if (m_activeDesk != nullptr && m_activeDesk->m_window != nullptr) {
         // a message that wasn't posted (e.g. the desk thread's queue is
         // full) is never answered: waiting for it hung us for good
@@ -750,8 +751,12 @@ MSWindowsDesks::Desk* MSWindowsDesks::addDesk(const std::string& name, HDESK hde
     Desk* desk      = new Desk;
     desk->m_name     = name;
     desk->m_desk     = hdesk;
-    desk->m_thread   = new Thread([this, desk]() { desk_thread(desk); });
-    waitForDesk();
+    {
+        // its "ready" must not be taken by a sendMessage() wait
+        std::lock_guard<std::mutex> send_lock(send_mutex_);
+        desk->m_thread   = new Thread([this, desk]() { desk_thread(desk); });
+        waitForDesk();
+    }
     m_desks.insert(std::make_pair(name, desk));
     return desk;
 }
@@ -871,9 +876,13 @@ void MSWindowsDesks::handle_check_desk()
     // this is the primary screen.
     if (m_isPrimary) {
         BOOL running = FALSE;
-        if (SystemParametersInfo(SPI_GETSCREENSAVERRUNNING, 0, &running, FALSE)) {
+        // post while it runs (lets a failed start check retry) and once when
+        // it stops; the idle case posts nothing
+        if (SystemParametersInfo(SPI_GETSCREENSAVERRUNNING, 0, &running, FALSE) &&
+            (running || m_screensaverWasRunning)) {
             PostThreadMessage(m_threadID, QVKVM_MSG_SCREEN_SAVER, running, 0);
         }
+        m_screensaverWasRunning = (running != FALSE);
     }
 }
 

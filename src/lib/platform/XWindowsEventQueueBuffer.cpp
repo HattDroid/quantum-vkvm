@@ -36,18 +36,17 @@ namespace qvkvm {
 XWindowsEventQueueBuffer::XWindowsEventQueueBuffer(IXWindowsImpl* impl,
         Display* display, Window window, IEventQueue* events) :
     m_display(display),
-    m_window(window),
     m_waiting(false),
     m_events(events)
 {
     m_impl = impl;
     assert(m_display != nullptr);
-    assert(m_window  != None);
+    assert(window != None);
+    (void) window;
 
-    m_userEvent = m_impl->XInternAtom(m_display, "QVKVM_USER_EVENT", False);
-    // set up for pipe hack
-    // (close-on-exec: not for the programs we start; and not just asserted,
-    // a release build went on with whatever the descriptors held)
+    // the pipe wakes a thread waiting in poll() when one of our events is
+    // added.  (close-on-exec: not for the programs we start; and not just
+    // asserted, a release build went on with whatever the descriptors held)
     if (pipe2(m_pipefd, O_NONBLOCK | O_CLOEXEC) != 0) {
         throw std::runtime_error(std::string("cannot create the event pipe: ") +
                                  std::strerror(errno));
@@ -56,7 +55,6 @@ XWindowsEventQueueBuffer::XWindowsEventQueueBuffer(IXWindowsImpl* impl,
 
 XWindowsEventQueueBuffer::~XWindowsEventQueueBuffer()
 {
-    // release pipe hack resources
     close(m_pipefd[0]);
     close(m_pipefd[1]);
 }
@@ -64,6 +62,9 @@ XWindowsEventQueueBuffer::~XWindowsEventQueueBuffer()
 int XWindowsEventQueueBuffer::getPendingCountLocked()
 {
     std::lock_guard<std::mutex> lock(mutex_);
+    if (!m_userEvents.empty()) {
+        return static_cast<int>(m_userEvents.size());
+    }
     // work around a bug in old libx11 which causes the first XPending not to read events under
     // certain conditions. The issue happens when libx11 has not yet received replies for all
     // flushed events. In that case, internally XPending will not try to process received events
@@ -79,41 +80,31 @@ XWindowsEventQueueBuffer::waitForEvent(double dtimeout)
 {
     Thread::testCancel();
 
-    // clear out the pipe in preparation for waiting.
-
+    // clear out the pipe in preparation for waiting.  (an event added
+    // after this but before m_waiting is set is seen in the queue below)
     char buf[16];
-    ssize_t read_response = read(m_pipefd[0], buf, 15);
-    if (read_response < 0)
-    {
-        // todo: handle read response
+    while (read(m_pipefd[0], buf, sizeof(buf)) > 0) {
     }
 
     {
         std::lock_guard<std::mutex> lock(mutex_);
-        // we're now waiting for events
+        // we're now waiting for events: from here on addEvent() writes
+        // to the pipe
         m_waiting = true;
 
-        // push out pending events
-        flush();
-    }
-    // calling flush may have queued up a new event.
-    if (!XWindowsEventQueueBuffer::isEmpty()) {
-        Thread::testCancel();
-        return;
+        // push out pending requests before sleeping
+        m_impl->XFlush(m_display);
     }
 
-    // use poll() to wait for a message from the X server or for timeout.
-    // this is a good deal more efficient than polling and sleeping.
+    // use poll() to wait for a message from the X server, one of our own
+    // events or the timeout.  events that Xlib read into its own buffer
+    // without the socket being readable any more are caught by checking
+    // the pending count before each poll.
     struct pollfd pfds[2];
     pfds[0].fd     = ConnectionNumber(m_display);
     pfds[0].events = POLLIN;
     pfds[1].fd     = m_pipefd[0];
     pfds[1].events = POLLIN;
-    // events that Xlib read into its own buffer without the socket being
-    // readable any more are caught by checking the pending count before
-    // each poll: while we wait, only addEvent() uses the display, and it
-    // wakes us through the pipe.  so we can sleep until something happens
-    // instead of waking up every few milliseconds.
     auto deadline = std::chrono::steady_clock::now() +
                     std::chrono::duration<double>(dtimeout < 0.0 ? 0.0 : dtimeout);
     while (getPendingCountLocked() == 0) {
@@ -154,57 +145,35 @@ IEventQueueBuffer::Type XWindowsEventQueueBuffer::getEvent(Event& event, std::ui
 {
     std::lock_guard<std::mutex> lock(mutex_);
 
-    // push out pending events
-    flush();
-
-    // get next event
-    m_impl->XNextEvent(m_display, &m_event);
-
-    // process event
-    if (m_event.xany.type == ClientMessage &&
-        m_event.xclient.message_type == m_userEvent) {
-        dataID = static_cast<std::uint32_t>(m_event.xclient.data.l[0]);
+    // one of ours, unless the last one was ours too and an X event has
+    // already been read (isEmpty() reads them in)
+    if (!m_userEvents.empty() &&
+        (!m_lastWasUser || m_impl->XEventsQueued(m_display, QueuedAlready) == 0)) {
+        dataID = m_userEvents.front();
+        m_userEvents.pop_front();
+        m_lastWasUser = true;
         return kUser;
     }
-    else {
-        event = Event(EventType::SYSTEM, m_events->getSystemTarget(),
-                      create_event_data<XEvent*>(&m_event));
-        return kSystem;
-    }
+    m_lastWasUser = false;
+
+    // isEmpty() found something waiting and it's not ours: an X event
+    m_impl->XNextEvent(m_display, &m_event);
+    event = Event(EventType::SYSTEM, m_events->getSystemTarget(),
+                  create_event_data<XEvent*>(&m_event));
+    return kSystem;
 }
 
 bool XWindowsEventQueueBuffer::addEvent(std::uint32_t dataID)
 {
-    // prepare a message
-    // zeroed: the fields not set here went to the X server uninitialized
-    XEvent xevent = {};
-    xevent.xclient.type         = ClientMessage;
-    xevent.xclient.window       = m_window;
-    xevent.xclient.message_type = m_userEvent;
-    xevent.xclient.format       = 32;
-    xevent.xclient.data.l[0]    = static_cast<long>(dataID);
-
-    // save the message
+    // no use of the display here, so any thread may add events at any time
     std::lock_guard<std::mutex> lock(mutex_);
-    m_postedEvents.push_back(xevent);
+    m_userEvents.push_back(dataID);
 
-    // if we're currently waiting for an event then send saved events to
-    // the X server now.  if we're not waiting then some other thread
-    // might be using the display connection so we can't safely use it
-    // too.
+    // wake a thread waiting in poll().  (a full pipe is readable already)
     if (m_waiting) {
-        flush();
-        // Send a character through the round-trip pipe to wake a thread
-        // that is waiting for a ConnectionNumber() socket to be readable.
-        // The flush call can read incoming data from the socket and put
-        // it in Xlib's input buffer.  That sneaks it past the other thread.
         ssize_t write_response = write(m_pipefd[1], "!", 1);
-        if (write_response < 0)
-        {
-            // todo: handle write response
-        }
+        (void) write_response;
     }
-
     return true;
 }
 
@@ -212,20 +181,10 @@ bool
 XWindowsEventQueueBuffer::isEmpty() const
 {
     std::lock_guard<std::mutex> lock(mutex_);
-    return (m_impl->XPending(m_display) == 0 );
-}
-
-void
-XWindowsEventQueueBuffer::flush()
-{
-    // note -- mutex_ must be locked on entry
-
-    // flush the posted event list to the X server
-    for (size_t i = 0; i < m_postedEvents.size(); ++i) {
-        m_impl->XSendEvent(m_display, m_window, False, 0, &m_postedEvents[i]);
-    }
-    m_impl->XFlush(m_display);
-    m_postedEvents.clear();
+    // XPending also flushes our requests and reads waiting X events in,
+    // even when our own events are queued, so neither kind starves
+    const int pending = m_impl->XPending(m_display);
+    return pending == 0 && m_userEvents.empty();
 }
 
 } // namespace qvkvm

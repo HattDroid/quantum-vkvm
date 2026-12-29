@@ -258,9 +258,6 @@ public:
     //! Destroy a network address
     virtual void closeAddr(ArchNetAddress) = 0;
 
-    //! Convert an address to a host name
-    virtual std::string addrToName(ArchNetAddress) = 0;
-
     //! Convert an address to a string
     virtual std::string addrToString(ArchNetAddress) = 0;
 
@@ -270,18 +267,8 @@ public:
     //! Set the port of an address
     virtual void setAddrPort(ArchNetAddress, int port) = 0;
 
-    //! Get the port of an address
-    virtual int getAddrPort(ArchNetAddress) = 0;
-
     //! Test addresses for equality
     virtual bool isEqualAddr(ArchNetAddress, ArchNetAddress) = 0;
-
-    //! Test for the "any" address
-    /*!
-    Returns true if \c addr is the "any" address.  \c newAnyAddr()
-    returns an "any" address.
-    */
-    virtual bool isAnyAddr(ArchNetAddress addr) = 0;
 
     //@}
 

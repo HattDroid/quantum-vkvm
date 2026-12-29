@@ -304,17 +304,6 @@ Unicode::UCS2ToUTF8(const std::string& src, bool* errors)
 }
 
 std::string
-Unicode::UCS4ToUTF8(const std::string& src, bool* errors)
-{
-    // default to success
-    resetError(errors);
-
-    // convert
-    std::uint32_t n = static_cast<std::uint32_t>(src.size()) >> 2;
-    return doUCS4ToUTF8(reinterpret_cast<const std::uint8_t*>(src.data()), n, errors);
-}
-
-std::string
 Unicode::UTF16ToUTF8(const std::string& src, bool* errors)
 {
     // default to success
@@ -323,17 +312,6 @@ Unicode::UTF16ToUTF8(const std::string& src, bool* errors)
     // convert
     std::uint32_t n = static_cast<std::uint32_t>(src.size()) >> 1;
     return doUTF16ToUTF8(reinterpret_cast<const std::uint8_t*>(src.data()), n, errors);
-}
-
-std::string
-Unicode::UTF32ToUTF8(const std::string& src, bool* errors)
-{
-    // default to success
-    resetError(errors);
-
-    // convert
-    std::uint32_t n = static_cast<std::uint32_t>(src.size()) >> 2;
-    return doUTF32ToUTF8(reinterpret_cast<const std::uint8_t*>(src.data()), n, errors);
 }
 
 static std::wstring convert_current_mb_to_wide(const char* src, std::size_t n, bool& errors)

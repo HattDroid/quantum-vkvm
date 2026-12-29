@@ -52,12 +52,6 @@ enum class EventType : std::uint32_t {
     /// A stream sends this event when \c read() will return with data.
     STREAM_INPUT_READY,
 
-    /** A stream sends this event when the output buffer has been flushed. If there have been no
-        writes since the event was posted, calling \c shutdownOutput() or close() will not discard
-        any data and \c flush() will return immediately.
-    */
-    STREAM_OUTPUT_FLUSHED,
-
     /// A stream sends this event when a write has failed.
     STREAM_OUTPUT_ERROR,
 
@@ -75,9 +69,6 @@ enum class EventType : std::uint32_t {
     /// This event is sent when a stream receives an irrecoverable input format error.
     STREAM_INPUT_FORMAT_ERROR,
 
-    /// This event is sent when the socket is connected.
-    IPC_CLIENT_CONNECTED,
-
     /// This event is sent when a message is received.
     IPC_CLIENT_MESSAGE_RECEIVED,
 
@@ -86,11 +77,6 @@ enum class EventType : std::uint32_t {
 
     /// This event is sent when the client disconnects from the server.
     IPC_CLIENT_PROXY_DISCONNECTED,
-
-    /** This event is sent when we have created the client proxy.
-        Event data is a pointer to IpcClientProxy.
-    */
-    IPC_SERVER_CLIENT_CONNECTED,
 
     /// This event is sent when a message is received through a client proxy.
     IPC_SERVER_MESSAGE_RECEIVED,
@@ -121,6 +107,18 @@ enum class EventType : std::uint32_t {
     SOCKET_STOP_RETRY,
 
     OSX_SCREEN_CONFIRM_SLEEP,
+
+    /** Sent by the thread that waits for a file dragged off a Windows screen,
+        so that the main thread fakes the button release that drops it (the
+        key state and the desks are used by the main thread).
+    */
+    MSWINDOWS_SCREEN_FAKE_DRAG_RELEASE,
+
+    /** Sent by that thread with what it found: an instance of
+        MSWindowsScreen::DragInfoReady.  The main thread sends it to the
+        server, as all socket writes happen there.
+    */
+    MSWINDOWS_SCREEN_DRAG_INFO_READY,
 
     /** This event is sent whenever connection to EIS is established and a file descriptor for
         reading events is available.
@@ -197,6 +195,13 @@ enum class EventType : std::uint32_t {
         is done. The data is an instance of Server::ClipboardReadInfo.
     */
     SERVER_PRIMARY_CLIPBOARD_READ,
+
+    /** This event is sent by the thread that waits for the name of a file
+        dragged off the primary screen.  The data is an instance of
+        Server::DragInfoReady; the main thread sends it on, as all socket
+        writes happen there.
+    */
+    SERVER_DRAG_INFO_READY,
 
     SERVER_APP_RELOAD_CONFIG,
     SERVER_APP_FORCE_RECONNECT,
@@ -285,9 +290,6 @@ enum class EventType : std::uint32_t {
 
     /// This event is a keepalive event.
     FILE_KEEPALIVE,
-
-    /// The total number of known event types.
-    EVENT_COUNT,
 };
 
 } // namespace qvkvm

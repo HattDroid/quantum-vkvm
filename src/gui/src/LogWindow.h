@@ -18,6 +18,7 @@
 #pragma once
 
 #include <QDialog>
+#include <QTimer>
 #include <memory>
 
 namespace Ui
@@ -47,5 +48,8 @@ class LogWindow : public QDialog
     private:
         std::unique_ptr<Ui::LogWindow> ui_;
         QString buffer_;
+        // armed by the first line after a flush, so an idle log costs no wakeups
+        QTimer flush_timer_;
+        void append(const QString& line);
         void flushBuffer();
 };

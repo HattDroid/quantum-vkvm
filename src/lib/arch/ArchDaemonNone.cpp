@@ -57,12 +57,6 @@ ArchDaemonNone::daemonize(const char* name, DaemonFunc func)
 }
 
 bool
-ArchDaemonNone::canInstallDaemon(const char*)
-{
-    return false;
-}
-
-bool
 ArchDaemonNone::isDaemonInstalled(const char*)
 {
     return false;

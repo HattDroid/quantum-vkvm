@@ -203,7 +203,7 @@ void AppConfig::setLogFilename(const QString &s) { m_LogFilename = s; }
 
 void AppConfig::setWizardHasRun() { m_WizardLastRun = kWizardVersion; }
 
-void AppConfig::setLanguage(const QString language) { m_Language = language; }
+void AppConfig::setLanguage(const QString& language) { m_Language = language; }
 
 void AppConfig::setStartedBefore(bool b) { m_StartedBefore = b; }
 

@@ -64,8 +64,12 @@ ArchTaskBarWindows::~ArchTaskBarWindows()
 void
 ArchTaskBarWindows::init()
 {
-    // and a condition variable which uses the above mutex
-    m_ready       = false;
+    // nothing until the first receiver: see thread_started_
+}
+
+void ArchTaskBarWindows::start_thread()
+{
+    m_ready = false;
 
     // we're going to want to get a result from the thread we're
     // about to create to know if it initialized successfully.
@@ -105,6 +109,8 @@ ArchTaskBarWindows::addReceiver(IArchTaskBarReceiver* receiver)
     if (receiver == nullptr) {
         return;
     }
+
+    std::call_once(thread_started_, [this]() { start_thread(); });
 
     // the tables are read by the task bar thread under the lock: they
     // were changed here without it
@@ -332,12 +338,6 @@ ArchTaskBarWindows::handleIconMessage(
     }
 }
 
-bool
-ArchTaskBarWindows::processDialogs(MSG* msg)
-{
-    return false;
-}
-
 LRESULT
 ArchTaskBarWindows::wndProc(HWND hwnd,
                 UINT msg, WPARAM wParam, LPARAM lParam)
@@ -465,10 +465,8 @@ ArchTaskBarWindows::threadMainLoop()
     // main loop
     MSG msg;
     while (GetMessage(&msg, nullptr, 0, 0)) {
-        if (!processDialogs(&msg)) {
-            TranslateMessage(&msg);
-            DispatchMessage(&msg);
-        }
+        TranslateMessage(&msg);
+        DispatchMessage(&msg);
     }
 
     // clean up

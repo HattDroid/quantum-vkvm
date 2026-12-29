@@ -72,28 +72,10 @@ InputFilter::KeystrokeCondition::~KeystrokeCondition()
     // do nothing
 }
 
-KeyID
-InputFilter::KeystrokeCondition::getKey() const
-{
-    return m_key;
-}
-
-KeyModifierMask
-InputFilter::KeystrokeCondition::getMask() const
-{
-    return m_mask;
-}
-
 InputFilter::Condition*
 InputFilter::KeystrokeCondition::clone() const
 {
     return new KeystrokeCondition(m_key, m_mask);
-}
-
-std::string InputFilter::KeystrokeCondition::format() const
-{
-    return qvkvm::string::sprintf("keystroke(%s)",
-                            qvkvm::KeyMap::formatKey(m_key, m_mask).c_str());
 }
 
 InputFilter::EFilterStatus
@@ -151,31 +133,10 @@ InputFilter::MouseButtonCondition::~MouseButtonCondition()
     // do nothing
 }
 
-ButtonID
-InputFilter::MouseButtonCondition::getButton() const
-{
-    return m_button;
-}
-
-KeyModifierMask
-InputFilter::MouseButtonCondition::getMask() const
-{
-    return m_mask;
-}
-
 InputFilter::Condition*
 InputFilter::MouseButtonCondition::clone() const
 {
     return new MouseButtonCondition(m_button, m_mask);
-}
-
-std::string InputFilter::MouseButtonCondition::format() const
-{
-    std::string key = qvkvm::KeyMap::formatKey(kKeyNone, m_mask);
-    if (!key.empty()) {
-        key += "+";
-    }
-    return qvkvm::string::sprintf("mousebutton(%s%d)", key.c_str(), m_button);
 }
 
 InputFilter::EFilterStatus
@@ -225,11 +186,6 @@ InputFilter::ScreenConnectedCondition::clone() const
     return new ScreenConnectedCondition(m_screen);
 }
 
-std::string InputFilter::ScreenConnectedCondition::format() const
-{
-    return qvkvm::string::sprintf("connect(%s)", m_screen.c_str());
-}
-
 InputFilter::EFilterStatus
 InputFilter::ScreenConnectedCondition::match(const Event& event)
 {
@@ -259,12 +215,6 @@ InputFilter::Action::~Action()
 InputFilter::LockCursorToScreenAction::LockCursorToScreenAction(Mode mode) :
     m_mode(mode)
 {
-}
-
-InputFilter::LockCursorToScreenAction::Mode
-InputFilter::LockCursorToScreenAction::getMode() const
-{
-    return m_mode;
 }
 
 InputFilter::Action*
@@ -299,11 +249,6 @@ InputFilter::LockCursorToScreenAction::perform(IEventQueue* queue, const Event& 
 InputFilter::SwitchToScreenAction::SwitchToScreenAction(const std::string& screen) :
     m_screen(screen)
 {
-}
-
-std::string InputFilter::SwitchToScreenAction::getScreen() const
-{
-    return m_screen;
 }
 
 InputFilter::Action*
@@ -358,12 +303,6 @@ InputFilter::SwitchInDirectionAction::SwitchInDirectionAction(EDirection directi
 {
 }
 
-EDirection
-InputFilter::SwitchInDirectionAction::getDirection() const
-{
-    return m_direction;
-}
-
 InputFilter::Action*
 InputFilter::SwitchInDirectionAction::clone() const
 {
@@ -402,19 +341,6 @@ InputFilter::KeyboardBroadcastAction::KeyboardBroadcastAction(Mode mode,
     m_mode(mode),
     m_screens(IKeyState::KeyInfo::join(screens))
 {
-}
-
-InputFilter::KeyboardBroadcastAction::Mode
-InputFilter::KeyboardBroadcastAction::getMode() const
-{
-    return m_mode;
-}
-
-std::set<std::string> InputFilter::KeyboardBroadcastAction::getScreens() const
-{
-    std::set<std::string> screens;
-    IKeyState::KeyInfo::split(m_screens.c_str(), screens);
-    return screens;
 }
 
 InputFilter::Action*
@@ -461,12 +387,6 @@ InputFilter::KeystrokeAction::KeystrokeAction(const IKeyState::KeyInfo& info, bo
 }
 
 InputFilter::KeystrokeAction::~KeystrokeAction() = default;
-
-bool
-InputFilter::KeystrokeAction::isOnPress() const
-{
-    return m_press;
-}
 
 InputFilter::Action*
 InputFilter::KeystrokeAction::clone() const
@@ -524,12 +444,6 @@ InputFilter::MouseButtonAction::MouseButtonAction(const IPlatformScreen::ButtonI
 }
 
 InputFilter::MouseButtonAction::~MouseButtonAction() = default;
-
-bool
-InputFilter::MouseButtonAction::isOnPress() const
-{
-    return m_press;
-}
 
 InputFilter::Action*
 InputFilter::MouseButtonAction::clone() const
@@ -642,13 +556,6 @@ InputFilter::Rule::copy(const Rule& rule)
 }
 
 void
-InputFilter::Rule::setCondition(Condition* adopted)
-{
-    delete m_condition;
-    m_condition = adopted;
-}
-
-void
 InputFilter::Rule::adoptAction(Action* action, bool onActivation)
 {
     if (action != nullptr) {
@@ -658,33 +565,6 @@ InputFilter::Rule::adoptAction(Action* action, bool onActivation)
         else {
             m_deactivateActions.push_back(action);
         }
-    }
-}
-
-void InputFilter::Rule::removeAction(bool onActivation, std::uint32_t index)
-{
-    if (onActivation) {
-        delete m_activateActions[index];
-        m_activateActions.erase(m_activateActions.begin() + index);
-    }
-    else {
-        delete m_deactivateActions[index];
-        m_deactivateActions.erase(m_deactivateActions.begin() + index);
-    }
-}
-
-void InputFilter::Rule::replaceAction(Action* adopted, bool onActivation, std::uint32_t index)
-{
-    if (adopted == nullptr) {
-        removeAction(onActivation, index);
-    }
-    else if (onActivation) {
-        delete m_activateActions[index];
-        m_activateActions[index] = adopted;
-    }
-    else {
-        delete m_deactivateActions[index];
-        m_deactivateActions[index] = adopted;
     }
 }
 
@@ -738,67 +618,6 @@ bool InputFilter::Rule::handle_event(IEventQueue* queue, const Event& event)
     return true;
 }
 
-std::string InputFilter::Rule::format() const
-{
-    std::string s;
-    if (m_condition != nullptr) {
-        // condition
-        s += m_condition->format();
-        s += " = ";
-
-        // activate actions
-        auto i = m_activateActions.begin();
-        if (i != m_activateActions.end()) {
-            s += (*i)->format();
-            while (++i != m_activateActions.end()) {
-                s += ", ";
-                s += (*i)->format();
-            }
-        }
-
-        // deactivate actions
-        if (!m_deactivateActions.empty()) {
-            s += "; ";
-            i = m_deactivateActions.begin();
-            if (i != m_deactivateActions.end()) {
-                s += (*i)->format();
-                while (++i != m_deactivateActions.end()) {
-                    s += ", ";
-                    s += (*i)->format();
-                }
-            }
-        }
-    }
-    return s;
-}
-
-const InputFilter::Condition*
-InputFilter::Rule::getCondition() const
-{
-    return m_condition;
-}
-
-std::uint32_t InputFilter::Rule::getNumActions(bool onActivation) const
-{
-    if (onActivation) {
-        return static_cast<std::uint32_t>(m_activateActions.size());
-    }
-    else {
-        return static_cast<std::uint32_t>(m_deactivateActions.size());
-    }
-}
-
-const InputFilter::Action& InputFilter::Rule::getAction(bool onActivation,
-                                                        std::uint32_t index) const
-{
-    if (onActivation) {
-        return *m_activateActions[index];
-    }
-    else {
-        return *m_deactivateActions[index];
-    }
-}
-
 
 // -----------------------------------------------------------------------------
 // Input Filter Class
@@ -836,18 +655,6 @@ InputFilter::operator=(const InputFilter& x)
         setPrimaryClient(oldClient);
     }
     return *this;
-}
-
-void
-InputFilter::addFilterRule(const Rule& rule)
-{
-    // with the rules enabled, unregister them around the change: growing
-    // the list copies them, and a copy loses its registered hotkey, which
-    // then never matched and was never unregistered
-    PrimaryClient* client = m_primaryClient;
-    setPrimaryClient(nullptr);
-    m_ruleList.push_back(rule);
-    setPrimaryClient(client);
 }
 
 void InputFilter::add_rules(const std::vector<Rule>& rules)
@@ -933,39 +740,5 @@ void InputFilter::handle_event(const Event& event)
     m_events->add_event(std::move(myEvent));
 }
 
-
-std::string format_rules(const std::vector<InputFilter::Rule>& rules,
-                         const std::string& line_prefix)
-{
-    std::string s;
-    for (const auto& rule : rules) {
-        s += line_prefix;
-        s += rule.format();
-        s += "\n";
-    }
-    return s;
-}
-
-bool are_rules_equal(const std::vector<InputFilter::Rule>& rules1,
-                     const std::vector<InputFilter::Rule>& rules2)
-{
-    // if there are different numbers of rules then we can't be equal
-    if (rules1.size() != rules2.size()) {
-        return false;
-    }
-
-    // compare rule lists.  the easiest way to do that is to format each
-    // rule into a string, sort the strings, then compare the results.
-    std::vector<std::string> list1, list2;
-    for (const auto& rule : rules1) {
-        list1.push_back(rule.format());
-    }
-    for (const auto& rule : rules2) {
-        list2.push_back(rule.format());
-    }
-    std::partial_sort(list1.begin(), list1.end(), list1.end());
-    std::partial_sort(list2.begin(), list2.end(), list2.end());
-    return list1 == list2;
-}
 
 } // namespace qvkvm

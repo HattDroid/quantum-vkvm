@@ -596,23 +596,6 @@ ArchNetworkBSD::closeAddr(ArchNetAddress addr)
 }
 
 std::string
-ArchNetworkBSD::addrToName(ArchNetAddress addr)
-{
-    assert(addr != nullptr);
-
-    // (getnameinfo() is thread safe)
-    char host[1024];
-    char service[20];
-    int ret = getnameinfo(TYPED_ADDR(struct sockaddr, addr), addr->m_len, host,
-            sizeof(host), service, sizeof(service), 0);
-    if (ret != 0) {
-        throwNameError(ret);
-    }
-
-    return host;
-}
-
-std::string
 ArchNetworkBSD::addrToString(ArchNetAddress addr)
 {
     assert(addr != nullptr);
@@ -682,52 +665,6 @@ ArchNetworkBSD::setAddrPort(ArchNetAddress addr, int port)
     default:
         assert(0 && "unknown address family");
         break;
-    }
-}
-
-int
-ArchNetworkBSD::getAddrPort(ArchNetAddress addr)
-{
-    assert(addr != nullptr);
-
-    switch (getAddrFamily(addr)) {
-    case kINET: {
-        auto* ipAddr = TYPED_ADDR(struct sockaddr_in, addr);
-        return ntohs(ipAddr->sin_port);
-    }
-
-    case kINET6: {
-        auto* ipAddr = TYPED_ADDR(struct sockaddr_in6, addr);
-        return ntohs(ipAddr->sin6_port);
-    }
-
-    default:
-        assert(0 && "unknown address family");
-        return 0;
-    }
-}
-
-bool
-ArchNetworkBSD::isAnyAddr(ArchNetAddress addr)
-{
-    assert(addr != nullptr);
-
-    switch (getAddrFamily(addr)) {
-    case kINET: {
-        auto* ipAddr = TYPED_ADDR(struct sockaddr_in, addr);
-        return (ipAddr->sin_addr.s_addr == INADDR_ANY &&
-                addr->m_len == static_cast<socklen_t>(sizeof(struct sockaddr_in)));
-    }
-
-    case kINET6: {
-        auto* ipAddr = TYPED_ADDR(struct sockaddr_in6, addr);
-        return (memcmp(&ipAddr->sin6_addr, &in6addr_any, sizeof(in6addr_any)) == 0 &&
-                addr->m_len == static_cast<socklen_t>(sizeof(struct sockaddr_in6)));
-    }
-
-    default:
-        assert(0 && "unknown address family");
-        return true;
     }
 }
 

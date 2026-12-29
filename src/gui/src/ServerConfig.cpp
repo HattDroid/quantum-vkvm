@@ -316,7 +316,7 @@ int ServerConfig::numScreens() const
     return rval;
 }
 
-int ServerConfig::autoAddScreen(const QString name)
+int ServerConfig::autoAddScreen(const QString& name)
 {
     // the name comes from the network (zeroconf) and is written to the
     // server's configuration: only a valid screen name, as in the screen

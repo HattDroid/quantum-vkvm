@@ -16,7 +16,7 @@ to work.
 On Linux and the BSDs also:
 
 - `pkg-config`
-- the X11 libraries: X11, Xext, Xi, Xtst, Xinerama, Xrandr, ICE and SM
+- the X11 libraries: X11, Xext, Xi, Xtst, Xinerama and Xrandr
 - Avahi's `dns_sd` compatibility library
 
 For Wayland support also `libei` 0.99.1 or newer, `libportal`, `xkbcommon`
@@ -29,7 +29,7 @@ and GLib/GIO.
 ```sh
 sudo apt install cmake g++ git ninja-build pkg-config \
     libavahi-compat-libdnssd-dev libssl-dev \
-    libxinerama-dev libxrandr-dev libxtst-dev libxkbcommon-dev libice-dev libsm-dev libgl-dev \
+    libxinerama-dev libxrandr-dev libxtst-dev libxkbcommon-dev libgl-dev \
     libglib2.0-dev qt6-base-dev qt6-tools-dev qt6-tools-dev-tools qt6-l10n-tools \
     libgtest-dev libgmock-dev
 ```
@@ -48,7 +48,7 @@ The build dependencies are the `BuildRequires` lines of
 sudo dnf install git ninja-build rpm-build \
     'pkgconfig(avahi-compat-libdns_sd)' cmake desktop-file-utils gcc-c++ \
     'pkgconfig(gmock)' 'pkgconfig(gtest)' 'pkgconfig(x11)' 'pkgconfig(xtst)' \
-    'pkgconfig(xinerama)' 'pkgconfig(xrandr)' 'pkgconfig(ice)' 'pkgconfig(sm)' \
+    'pkgconfig(xinerama)' 'pkgconfig(xrandr)' \
     'pkgconfig(openssl)' 'pkgconfig(Qt6Core)' 'pkgconfig(Qt6Widgets)' \
     'pkgconfig(Qt6Network)' 'pkgconfig(Qt6Linguist)' make \
     'pkgconfig(libei-1.0)' 'pkgconfig(libportal)'
@@ -118,7 +118,7 @@ The release workflow checks that it builds on FreeBSD, with these packages:
 
 ```sh
 pkg install cmake-core pkgconf git avahi-libdns \
-    libSM libXinerama libXrandr libXtst libxkbcommon \
+    libXinerama libXrandr libXtst libxkbcommon \
     glib ninja qt6-base qt6-tools qt6-declarative
 ```
 

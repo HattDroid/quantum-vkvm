@@ -79,7 +79,6 @@ public:
     void closeClientListener(ClientListener* listen);
     void stopServer();
     void closePrimaryClient(PrimaryClient* primaryClient);
-    void closeServerScreen(qvkvm::Screen* screen);
     void cleanupServer();
     bool initServer();
     void handle_retry();
@@ -100,8 +99,6 @@ public:
     void startNode() override;
 
     static ServerApp& instance() { return static_cast<ServerApp&>(App::instance()); }
-
-    Server* getServerPtr() { return server_.get(); }
 
     std::unique_ptr<Server> server_;
     EServerState m_serverState;

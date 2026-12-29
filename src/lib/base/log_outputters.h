@@ -180,20 +180,4 @@ private:
     Buffer m_buffer;
 };
 
-//! Write log to message box
-/*!
-The level for each message is ignored.
-*/
-class MesssageBoxLogOutputter : public ILogOutputter {
-public:
-    MesssageBoxLogOutputter();
-    ~MesssageBoxLogOutputter() override;
-
-    // ILogOutputter overrides
-    void open(const char* title) override;
-    void close() override;
-    void show(bool showIfEmpty) override;
-    bool write(ELevel level, const char* message) override;
-};
-
 } // namespace qvkvm

@@ -17,27 +17,12 @@
  */
 
 #include "qvkvm/win32/DaemonApp.h"
-
-#include <iostream>
-
-#ifdef SYSAPI_UNIX
-
-int
-main(int argc, char** argv)
-{
-    qvkvm::DaemonApp app;
-    return app.run(argc, argv);
-}
-
-#elif SYSAPI_WIN32
-
 #include "common/win32/winapi.h"
 
+// the daemon (the Windows service) is only built for Windows
 int WINAPI
 WinMain(HINSTANCE, HINSTANCE, LPSTR, int)
 {
     qvkvm::DaemonApp app;
     return app.run(__argc, __argv);
 }
-
-#endif
