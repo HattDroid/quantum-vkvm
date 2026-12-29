@@ -68,6 +68,7 @@ class MainWindow : public QMainWindow
 
     friend class QuantumvKVMApplication;
     friend class SetupWizard;
+    friend class ZeroconfService;
 
     public:
         enum qLevel {

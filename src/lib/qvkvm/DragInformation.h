@@ -32,7 +32,7 @@ public:
     ~DragInformation() { }
 
     std::string& getFilename() { return m_filename; }
-    void setFilename(std::string& name) { m_filename = name; }
+    void setFilename(const std::string& name) { m_filename = name; }
     size_t getFilesize() { return m_filesize; }
     void setFilesize(size_t size) { m_filesize = size; }
 
