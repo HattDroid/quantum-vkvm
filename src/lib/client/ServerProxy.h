@@ -19,6 +19,7 @@
 #pragma once
 
 #include "qvkvm/clipboard_types.h"
+#include "qvkvm/ClipboardSender.h"
 #include "qvkvm/key_types.h"
 #include "qvkvm/Fwd.h"
 #include "base/Fwd.h"
@@ -53,7 +54,7 @@ public:
     void onInfoChanged();
     bool onGrabClipboard(ClipboardID);
     //! Send a clipboard, already marshalled
-    void onClipboardChanged(ClipboardID, const std::string& data);
+    void onClipboardChanged(ClipboardID, std::string data);
 
     //@}
     //! @name accessors
@@ -120,7 +121,6 @@ private:
     void infoAcknowledgment();
     void fileChunkReceived();
     void dragInfoReceived();
-    void handle_clipboard_sending_event(const Event&);
 
 private:
     typedef EResult (ServerProxy::*MessageParser)(const std::uint8_t*);
@@ -157,6 +157,9 @@ private:
 
     double m_keepAliveAlarm;
     EventQueueTimer* m_keepAliveAlarmTimer;
+
+    // sends our clipboards a piece at a time
+    ClipboardSender m_clipboardSender;
 
     MessageParser m_parser;
     IEventQueue* m_events;

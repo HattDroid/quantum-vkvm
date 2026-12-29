@@ -113,6 +113,17 @@ public:
     */
     virtual std::uint32_t getSize() const = 0;
 
+    //! Get bytes written but not sent yet
+    virtual std::uint32_t getOutputSize() const = 0;
+
+    //! Ask for one STREAM_OUTPUT_DRAINED event
+    /*!
+    The event is sent once everything written so far has been handed to
+    the system, right away if that's already the case.  For a large
+    transfer to go a piece at a time, between the other messages.
+    */
+    virtual void notifyWhenDrained() = 0;
+
     //@}
 };
 

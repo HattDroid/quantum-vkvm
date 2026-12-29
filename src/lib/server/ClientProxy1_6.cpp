@@ -23,7 +23,6 @@
 #include "qvkvm/ClipboardChunk.h"
 #include "qvkvm/Exceptions.h"
 #include "qvkvm/FileChunk.h"
-#include "qvkvm/StreamChunker.h"
 #include "server/Server.h"
 #include "io/IStream.h"
 #include "base/Log.h"
@@ -43,7 +42,10 @@ ClientProxy1_6::ClientProxy1_6(const std::string& name,
     m_events(events),
     m_keepAliveRate(kKeepAliveRate),
     m_keepAliveTimer(nullptr),
-    m_server{server}
+    m_server{server},
+    m_clipboardSender(get_conn().get_stream(), [this](const ClipboardChunk& chunk) {
+        get_conn().send_clipboard_chunk_1_6(chunk);
+    })
 {
     // install event handlers
     m_events->add_handler(EventType::STREAM_INPUT_READY, get_conn().get_event_target(),
@@ -56,10 +58,10 @@ ClientProxy1_6::ClientProxy1_6(const std::string& name,
                           [this](const auto& e){ handle_disconnect(); });
     m_events->add_handler(EventType::STREAM_OUTPUT_SHUTDOWN, get_conn().get_event_target(),
                           [this](const auto& e){ handle_write_error(); });
+    m_events->add_handler(EventType::STREAM_OUTPUT_DRAINED, get_conn().get_event_target(),
+                          [this](const auto& e){ m_clipboardSender.on_drained(); });
     m_events->add_handler(EventType::FILE_KEEPALIVE, this,
                           [this](const auto& e){ keepAlive(); });
-    m_events->add_handler(EventType::CLIPBOARD_SENDING, this,
-                          [this](const auto& e){ handle_clipboard_sending_event(e); });
     m_events->add_handler(EventType::TIMER, this,
                           [this](const auto& e){ handle_flatline(); });
 
@@ -93,8 +95,9 @@ void ClientProxy1_6::remove_handlers()
     m_events->remove_handler(EventType::STREAM_INPUT_SHUTDOWN, get_conn().get_event_target());
     m_events->remove_handler(EventType::STREAM_OUTPUT_SHUTDOWN, get_conn().get_event_target());
     m_events->remove_handler(EventType::STREAM_INPUT_FORMAT_ERROR, get_conn().get_event_target());
+    m_events->remove_handler(EventType::STREAM_OUTPUT_DRAINED, get_conn().get_event_target());
     m_events->remove_handler(EventType::FILE_KEEPALIVE, this);
-    m_events->remove_handler(EventType::CLIPBOARD_SENDING, this);
+    m_clipboardSender.clear();
     m_events->remove_handler(EventType::TIMER, this);
 
     // remove timer
@@ -281,11 +284,6 @@ void ClientProxy1_6::handle_flatline()
     disconnect();
 }
 
-void ClientProxy1_6::handle_clipboard_sending_event(const Event& event)
-{
-    get_conn().send_clipboard_chunk_1_6(event.get_data_as<ClipboardChunk>());
-}
-
 bool ClientProxy1_6::getClipboard(ClipboardID id, IClipboard* clipboard) const
 {
     const std::string& data = m_clipboard[id].m_data;
@@ -356,7 +354,7 @@ void ClientProxy1_6::setClipboardData(ClipboardID id, const std::string& data)
     m_clipboard[id].m_dirty = false;
 
     LOG_DEBUG("sending clipboard %d to \"%s\"", id, getName().c_str());
-    StreamChunker::sendClipboard(data, data.size(), id, 0, m_events, this);
+    m_clipboardSender.send(id, 0, data);
 }
 
 void ClientProxy1_6::mirrorClipboard(ClipboardID id, ClipboardID source, bool fill)
@@ -368,13 +366,11 @@ void ClientProxy1_6::mirrorClipboard(ClipboardID id, ClipboardID source, bool fi
     m_clipboard[id].m_dirty = false;
 
     if (fill) {
-        // goes through the same queue as the clipboard data, so it arrives
-        // after the source clipboard
+        // queued behind the clipboard data, so it arrives after the source
+        // clipboard
         LOG_DEBUG("sending clipboard %d to \"%s\" as a copy of clipboard %d",
                   id, getName().c_str(), source);
-        m_events->add_event(EventType::CLIPBOARD_SENDING, this,
-                            create_event_data<ClipboardChunk>(
-                                ClipboardChunk::mirror(id, 0, source)));
+        m_clipboardSender.mirror(id, 0, source);
     }
 }
 

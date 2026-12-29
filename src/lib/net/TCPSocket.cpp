@@ -282,6 +282,23 @@ std::uint32_t TCPSocket::getSize() const
     return m_inputBuffer.getSize();
 }
 
+std::uint32_t TCPSocket::getOutputSize() const
+{
+    std::lock_guard<std::mutex> lock(tcp_mutex_);
+    return m_outputBuffer.getSize();
+}
+
+void TCPSocket::notifyWhenDrained()
+{
+    std::lock_guard<std::mutex> lock(tcp_mutex_);
+    if (m_outputBuffer.getSize() == 0) {
+        // (checked under the lock: it can't drain unseen in between)
+        sendEvent(EventType::STREAM_OUTPUT_DRAINED);
+    } else {
+        notify_drained_ = true;
+    }
+}
+
 void
 TCPSocket::connect(const NetworkAddress& addr)
 {
@@ -510,6 +527,11 @@ TCPSocket::discardWrittenData(int bytesWrote)
     if (m_outputBuffer.getSize() == 0) {
         is_flushed_ = true;
         flushed_cv_.notify_all();
+        // only when asked: this runs for nearly every message written
+        if (notify_drained_) {
+            notify_drained_ = false;
+            sendEvent(EventType::STREAM_OUTPUT_DRAINED);
+        }
     }
 }
 

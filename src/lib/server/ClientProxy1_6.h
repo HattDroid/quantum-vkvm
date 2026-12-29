@@ -21,6 +21,7 @@
 #include "server/ClientProxy.h"
 #include "base/Fwd.h"
 #include "qvkvm/Clipboard.h"
+#include "qvkvm/ClipboardSender.h"
 #include "qvkvm/protocol_types.h"
 
 namespace qvkvm {
@@ -92,7 +93,6 @@ private:
     void handle_disconnect();
     void handle_write_error();
     void handle_flatline();
-    void handle_clipboard_sending_event(const Event& event);
 
     bool recvInfo();
     bool recvGrabClipboard();
@@ -128,6 +128,9 @@ protected:
     double m_keepAliveRate;
     EventQueueTimer* m_keepAliveTimer;
     Server* m_server;
+
+    // sends the clipboards a piece at a time
+    ClipboardSender m_clipboardSender;
 };
 
 } // namespace qvkvm

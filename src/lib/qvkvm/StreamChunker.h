@@ -17,7 +17,6 @@
 
 #pragma once
 
-#include "qvkvm/clipboard_types.h"
 #include "base/Fwd.h"
 
 #include <atomic>
@@ -28,9 +27,6 @@ namespace qvkvm {
 class StreamChunker {
 public:
     static void sendFile(const char* filename, IEventQueue* events, const EventTarget* event_target);
-    static void sendClipboard(const std::string& data, std::size_t size, ClipboardID id,
-                              std::uint32_t sequence, IEventQueue* events,
-                              const EventTarget* event_target);
     static void interruptFile();
 
 private:

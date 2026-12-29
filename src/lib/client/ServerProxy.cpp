@@ -21,7 +21,6 @@
 #include "client/Client.h"
 #include "qvkvm/FileChunk.h"
 #include "qvkvm/ClipboardChunk.h"
-#include "qvkvm/StreamChunker.h"
 #include "qvkvm/Clipboard.h"
 #include "qvkvm/ProtocolUtil.h"
 #include "qvkvm/option_types.h"
@@ -34,6 +33,7 @@
 #include "base/XBase.h"
 
 #include <memory>
+#include <utility>
 
 namespace qvkvm {
 
@@ -64,6 +64,10 @@ ServerProxy::ServerProxy(Client* client, qvkvm::IStream* stream, IEventQueue* ev
     m_ignoreMouse(false),
     m_keepAliveAlarm(0.0),
     m_keepAliveAlarmTimer(nullptr),
+    m_clipboardSender(stream, [this](const ClipboardChunk& chunk) {
+        ProtocolUtil::writef(m_stream, kMsgDClipboard, chunk.id_, chunk.sequence_, chunk.mark_,
+                             &chunk.data_);
+    }),
     m_parser(&ServerProxy::parseHandshakeMessage),
     m_events(events)
 {
@@ -77,8 +81,8 @@ ServerProxy::ServerProxy(Client* client, qvkvm::IStream* stream, IEventQueue* ev
     // handle data on stream
     m_events->add_handler(EventType::STREAM_INPUT_READY, m_stream->get_event_target(),
                           [this](const auto& e){ handle_data(); });
-    m_events->add_handler(EventType::CLIPBOARD_SENDING, this,
-                          [this](const auto& e){ handle_clipboard_sending_event(e); });
+    m_events->add_handler(EventType::STREAM_OUTPUT_DRAINED, m_stream->get_event_target(),
+                          [this](const auto& e){ m_clipboardSender.on_drained(); });
 
     // send heartbeat
     setKeepAliveRate(kKeepAliveRate);
@@ -88,7 +92,7 @@ ServerProxy::~ServerProxy()
 {
     setKeepAliveRate(-1.0);
     m_events->remove_handler(EventType::STREAM_INPUT_READY, m_stream->get_event_target());
-    m_events->remove_handler(EventType::CLIPBOARD_SENDING, this);
+    m_events->remove_handler(EventType::STREAM_OUTPUT_DRAINED, m_stream->get_event_target());
 }
 
 void
@@ -381,11 +385,11 @@ ServerProxy::onGrabClipboard(ClipboardID id)
 }
 
 void
-ServerProxy::onClipboardChanged(ClipboardID id, const std::string& data)
+ServerProxy::onClipboardChanged(ClipboardID id, std::string data)
 {
     LOG_DEBUG("sending clipboard %d seqnum=%d", id, m_seqNum);
 
-    StreamChunker::sendClipboard(data, data.size(), id, m_seqNum, m_events, this);
+    m_clipboardSender.send(id, m_seqNum, std::move(data));
 }
 
 void
@@ -979,13 +983,6 @@ ServerProxy::dragInfoReceived()
     read_message(m_stream, kMsgDDragInfo + 4, &fileNum, &content);
 
     m_client->dragInfoReceived(fileNum, content);
-}
-
-void ServerProxy::handle_clipboard_sending_event(const Event& event)
-{
-    const auto& chunk = event.get_data_as<ClipboardChunk>();
-    ProtocolUtil::writef(m_stream, kMsgDClipboard, chunk.id_, chunk.sequence_, chunk.mark_,
-                         &chunk.data_);
 }
 
 void ServerProxy::file_chunk_sending(const FileChunk& chunk)

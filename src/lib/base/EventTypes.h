@@ -55,6 +55,9 @@ enum class EventType : std::uint32_t {
     /// A stream sends this event when a write has failed.
     STREAM_OUTPUT_ERROR,
 
+    /// A stream sends this event, when asked by notifyWhenDrained(), once all written data is sent
+    STREAM_OUTPUT_DRAINED,
+
     /** This event is sent when the input side of the stream has shutdown. When the input has
         shutdown, no more data will ever be available to read.
     */
@@ -278,9 +281,6 @@ enum class EventType : std::uint32_t {
         The data an instance of a ClipboardInfo.
     */
     CLIPBOARD_CHANGED,
-
-    /// This event is sent whenever a clipboard chunk is transferred.
-    CLIPBOARD_SENDING,
 
     /// This event is sent whenever a file chunk is transferred.
     FILE_CHUNK_SENDING,

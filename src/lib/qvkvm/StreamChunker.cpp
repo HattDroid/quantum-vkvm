@@ -18,7 +18,6 @@
 #include "qvkvm/StreamChunker.h"
 
 #include "qvkvm/FileChunk.h"
-#include "qvkvm/ClipboardChunk.h"
 #include "qvkvm/protocol_types.h"
 #include "base/EventTypes.h"
 #include "base/Event.h"
@@ -87,7 +86,8 @@ void StreamChunker::sendFile(const char* filename, IEventQueue* events,
             break;
         }
 
-        // as for the clipboard, see sendClipboard()
+        // the receiver resets its keep alive alarm on these: one per
+        // 512 KiB is plenty for that
         if (chunkCount++ % g_chunksPerKeepAlive == 0) {
             events->add_event(EventType::FILE_KEEPALIVE, event_target);
         }
@@ -120,56 +120,6 @@ void StreamChunker::sendFile(const char* filename, IEventQueue* events,
     file.close();
 
     s_isChunkingFile = false;
-}
-
-void StreamChunker::sendClipboard(const std::string& data, std::size_t size, ClipboardID id,
-                                  std::uint32_t sequence, IEventQueue* events,
-                                  const EventTarget* event_target)
-{
-    // send first message (data size)
-    ClipboardChunk size_message = ClipboardChunk::start(id, sequence, size);
-
-    events->add_event(EventType::CLIPBOARD_SENDING, event_target,
-                      create_event_data<ClipboardChunk>(std::move(size_message)));
-
-    // send clipboard chunk with a fixed size
-    size_t sentLength = 0;
-    size_t chunkSize = g_chunkSize;
-    std::size_t chunkCount = 0;
-
-    while (true) {
-        // the receiver resets its keep alive alarm on these: one per
-        // 512 KiB is plenty for that, a keep alive (and its echo) per
-        // 32 KiB chunk was a message more each way for every chunk
-        if (chunkCount++ % g_chunksPerKeepAlive == 0) {
-            events->add_event(EventType::FILE_KEEPALIVE, event_target);
-        }
-
-        // make sure we don't read too much from the mock data.
-        if (sentLength + chunkSize > size) {
-            chunkSize = size - sentLength;
-        }
-
-        // the only copy of the data: into the chunk, which is then moved
-        ClipboardChunk data_chunk =
-            ClipboardChunk::data(id, sequence, data.substr(sentLength, chunkSize));
-
-        events->add_event(EventType::CLIPBOARD_SENDING, event_target,
-                          create_event_data<ClipboardChunk>(std::move(data_chunk)));
-
-        sentLength += chunkSize;
-        if (sentLength == size) {
-            break;
-        }
-    }
-
-    // send last message
-    ClipboardChunk end = ClipboardChunk::end(id, sequence);
-
-    events->add_event(EventType::CLIPBOARD_SENDING, event_target,
-                      create_event_data<ClipboardChunk>(std::move(end)));
-
-    LOG_DEBUG("sent clipboard size=%zd", sentLength);
 }
 
 void

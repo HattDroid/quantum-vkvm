@@ -56,6 +56,8 @@ public:
     bool isReady() const override;
     bool isFatal() const override;
     std::uint32_t getSize() const override;
+    std::uint32_t getOutputSize() const override;
+    void notifyWhenDrained() override;
 
     // IDataSocket overrides
     void connect(const NetworkAddress&) override;
@@ -113,6 +115,8 @@ private:
     ArchSocket m_socket;
     std::condition_variable flushed_cv_;
     bool is_flushed_ = true;
+    // send STREAM_OUTPUT_DRAINED when the output buffer empties
+    bool notify_drained_ = false;
     SocketMultiplexer* m_socketMultiplexer;
 };
 

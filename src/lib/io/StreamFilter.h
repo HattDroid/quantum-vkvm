@@ -49,6 +49,8 @@ public:
     const EventTarget* get_event_target() const override;
     bool isReady() const override;
     std::uint32_t getSize() const override;
+    std::uint32_t getOutputSize() const override;
+    void notifyWhenDrained() override;
 
     //! Get the stream
     /*!

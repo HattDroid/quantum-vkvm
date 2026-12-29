@@ -86,6 +86,17 @@ std::uint32_t StreamFilter::getSize() const
     return getStream()->getSize();
 }
 
+std::uint32_t StreamFilter::getOutputSize() const
+{
+    return getStream()->getOutputSize();
+}
+
+void StreamFilter::notifyWhenDrained()
+{
+    // the event comes from the source stream and is passed on by filterEvent()
+    getStream()->notifyWhenDrained();
+}
+
 void
 StreamFilter::filterEvent(const Event& event)
 {

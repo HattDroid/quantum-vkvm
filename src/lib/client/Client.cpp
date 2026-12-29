@@ -47,6 +47,7 @@
 #include <stdexcept>
 #include <fstream>
 #include <functional>
+#include <utility>
 
 namespace qvkvm {
 
@@ -442,7 +443,7 @@ Client::sendClipboard(ClipboardID id)
             m_sentClipboard[id] = true;
             m_sizeClipboard[id] = data.size();
             m_hashClipboard[id] = hash;
-            m_server->onClipboardChanged(id, data);
+            m_server->onClipboardChanged(id, std::move(data));
         }
     }
 }
