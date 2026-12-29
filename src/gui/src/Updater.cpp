@@ -19,25 +19,35 @@
 
 #include "common/DataDirectories.h"
 
+#include <QCoreApplication>
+#include <QCryptographicHash>
 #include <QDir>
+#include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QMap>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QProcess>
-#include <QRegularExpression>
-#include <QSettings>
 #include <QStandardPaths>
-#include <QStringList>
+#include <QSysInfo>
 #include <QUrl>
 
-#include <openssl/bio.h>
 #include <openssl/err.h>
 #include <openssl/evp.h>
 #include <openssl/pem.h>
 
-#include <memory>
+#if defined(Q_OS_WIN)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <shellapi.h>
+#endif
 
 // given by the build (cmake/Version.cmake) when CI wrote build_id
 #ifndef QVKVM_BUILD_COMMIT
@@ -49,28 +59,7 @@
 
 namespace {
 
-const char* const kReleasePage = "https://github.com/HattDroid/quantum-vkvm/releases/latest";
-const qint64 kMaxManifestSize = 64 * 1024;
-const qint64 kMaxSignatureSize = 1024;
-const qint64 kMaxInstallerSize = 512LL * 1024 * 1024;
-const int kFirstCheckDelay = 60 * 1000;
-const int kCheckInterval = 24 * 60 * 60 * 1000;
-// the commit whose installer was last started, so a failed or declined
-// install is not tried again every day (the link still shows)
-const char* const kInstalledCommitKey = "updateInstallerStartedFor";
-
-QNetworkRequest makeRequest(const QString& url)
-{
-    QNetworkRequest request{QUrl(url)};
-    // GitHub answers the download addresses with a redirect to its storage
-    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
-                         QNetworkRequest::NoLessSafeRedirectPolicy);
-#if QT_VERSION >= QT_VERSION_CHECK(5, 15, 0)
-    request.setTransferTimeout(5 * 60 * 1000);
-#endif
-    request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("QuantumvKVM-updater"));
-    return request;
-}
+const qint64 kMaxFileSize = 512LL * 1024 * 1024;
 
 // Ed25519 signature of data, by the key in res/update-key.pem
 bool verifySignature(const QByteArray& data, const QByteArray& signature)
@@ -80,44 +69,84 @@ bool verifySignature(const QByteArray& data, const QByteArray& signature)
         return false;
     }
     const QByteArray pem = file.readAll();
-
-    bool ok = false;
-    std::unique_ptr<BIO, decltype(&BIO_free)> bio(
-        BIO_new_mem_buf(pem.constData(), static_cast<int>(pem.size())), &BIO_free);
-    if (bio) {
-        std::unique_ptr<EVP_PKEY, decltype(&EVP_PKEY_free)> key(
-            PEM_read_bio_PUBKEY(bio.get(), nullptr, nullptr, nullptr), &EVP_PKEY_free);
-        std::unique_ptr<EVP_MD_CTX, decltype(&EVP_MD_CTX_free)> ctx(EVP_MD_CTX_new(),
-                                                                     &EVP_MD_CTX_free);
-        ok = key && ctx && EVP_PKEY_id(key.get()) == EVP_PKEY_ED25519 &&
-             EVP_DigestVerifyInit(ctx.get(), nullptr, nullptr, nullptr, key.get()) == 1 &&
-             EVP_DigestVerify(ctx.get(),
-                              reinterpret_cast<const unsigned char*>(signature.constData()),
-                              static_cast<size_t>(signature.size()),
-                              reinterpret_cast<const unsigned char*>(data.constData()),
-                              static_cast<size_t>(data.size())) == 1;
-    }
-    // leave nothing for the next OpenSSL user to report
+    BIO* bio = BIO_new_mem_buf(pem.constData(), static_cast<int>(pem.size()));
+    EVP_PKEY* key = bio ? PEM_read_bio_PUBKEY(bio, nullptr, nullptr, nullptr) : nullptr;
+    EVP_MD_CTX* ctx = EVP_MD_CTX_new();
+    const bool ok = key && ctx && EVP_PKEY_id(key) == EVP_PKEY_ED25519 &&
+        EVP_DigestVerifyInit(ctx, nullptr, nullptr, nullptr, key) == 1 &&
+        EVP_DigestVerify(ctx, reinterpret_cast<const unsigned char*>(signature.constData()),
+                         static_cast<size_t>(signature.size()),
+                         reinterpret_cast<const unsigned char*>(data.constData()),
+                         static_cast<size_t>(data.size())) == 1;
+    EVP_MD_CTX_free(ctx);
+    EVP_PKEY_free(key);
+    BIO_free(bio);
     ERR_clear_error();
     return ok;
 }
 
-// the installed Windows version replaces itself; a portable copy, or a
-// Linux or macOS package, is updated by the user
-bool installsItself()
+#if defined(Q_OS_WIN)
+// through the shell, which asks for administrator rights when the program
+// needs them (the installer does: started directly, it just failed)
+bool shellRun(const QString& file, const QString& parameters, int show)
+{
+    const std::wstring f = QDir::toNativeSeparators(file).toStdWString();
+    const std::wstring p = parameters.toStdWString();
+    SHELLEXECUTEINFOW info = {};
+    info.cbSize = sizeof(info);
+    info.fMask = SEE_MASK_NOASYNC;
+    info.lpFile = f.c_str();
+    info.lpParameters = p.c_str();
+    info.nShow = show;
+    return ShellExecuteExW(&info) != FALSE;
+}
+#endif
+
+// the end of the name of the release file this install updates with; empty
+// when it can't update itself
+QString fileSuffix()
 {
 #if defined(Q_OS_WIN)
-    return !qvkvm::DataDirectories::portable();
+    return qvkvm::DataDirectories::portable() ? QStringLiteral("-windows-x64_portable.zip")
+                                              : QStringLiteral("-windows-x64.exe");
+#elif defined(Q_OS_LINUX)
+    // our Debian or Ubuntu package
+    if (QSysInfo::currentCpuArchitecture() != QLatin1String("x86_64") ||
+        !QFile::exists(QStringLiteral("/var/lib/dpkg/info/qvkvm.list")) ||
+        !QCoreApplication::applicationFilePath().startsWith(QLatin1String("/usr/"))) {
+        return QString();
+    }
+    QFile file(QStringLiteral("/etc/os-release"));
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        return QString();
+    }
+    QString id, version, ubuntu, debian;
+    for (const QByteArray& raw : file.readAll().split('\n')) {
+        const QString line = QString::fromUtf8(raw).trimmed().remove('"');
+        if (line.startsWith("ID=")) id = line.mid(3);
+        else if (line.startsWith("VERSION_ID=")) version = line.mid(11);
+        else if (line.startsWith("UBUNTU_CODENAME=")) ubuntu = line.mid(16);
+        else if (line.startsWith("DEBIAN_CODENAME=")) debian = line.mid(16);
+    }
+    // a system based on Ubuntu or Debian (Linux Mint, LMDE, ...) takes the
+    // package of the release it's based on
+    if (id != "ubuntu" && id != "debian") {
+        static const QMap<QString, QString> based{{"jammy", "ubuntu-22.04"},
+                                                  {"noble", "ubuntu-24.04"},
+                                                  {"bookworm", "debian-12"},
+                                                  {"trixie", "debian-13"}};
+        const QString target = based.value(ubuntu.isEmpty() ? debian : ubuntu);
+        return target.isEmpty() ? QString() : '-' + target + "-x64.deb";
+    }
+    return '-' + id + '-' + version + "-x64.deb";
 #else
-    return false;
+    return QString();
 #endif
 }
 
 } // namespace
 
-Updater::Updater(QSettings& settings, QObject* parent) :
-    QObject(parent),
-    settings_(settings)
+Updater::Updater(QObject* parent) : QObject(parent)
 {
     timer_.setSingleShot(true);
     connect(&timer_, &QTimer::timeout, this, [this]() { check(false); });
@@ -125,264 +154,254 @@ Updater::Updater(QSettings& settings, QObject* parent) :
 
 QString Updater::releasePage()
 {
-    return QString::fromLatin1(kReleasePage);
-}
-
-bool Updater::knowsItsCommit()
-{
-    return QString::fromLatin1(QVKVM_BUILD_COMMIT).size() == 40;
+    return QStringLiteral("https://github.com/HattDroid/quantum-vkvm/releases/latest");
 }
 
 void Updater::start()
 {
-    if (!knowsItsCommit()) {
+    if (QString::fromLatin1(QVKVM_BUILD_COMMIT).size() != 40) {
         emit logInfo("update check off: this build was not made by the release workflow");
         return;
     }
-    if (!timer_.isActive() && !reply_) {
-        timer_.start(kFirstCheckDelay);
+    if (!timer_.isActive() && !busy_) {
+        timer_.start(60 * 1000);
     }
 }
 
 void Updater::stop()
 {
     timer_.stop();
-    if (reply_) {
-        // nothing more from it, not even its finished signal
-        reply_->disconnect(this);
-        reply_->abort();
-        reply_->deleteLater();
-        reply_ = nullptr;
-    }
-    if (installer_file_.isOpen()) {
-        installer_file_.remove();
-    }
+    ++run_;
+    busy_ = false;
+    manual_ = false;
     if (network_) {
         network_->deleteLater();
         network_ = nullptr;
     }
-    manual_ = false;
 }
 
 void Updater::checkNow()
 {
-    if (!knowsItsCommit()) {
+    if (QString::fromLatin1(QVKVM_BUILD_COMMIT).size() != 40) {
         emit checkResult(tr("This build was not made by the release workflow, so it "
                             "can't tell whether a release is newer."));
         return;
     }
-    if (reply_) {
-        // one is going: its result is shown
-        manual_ = true;
-        return;
-    }
+    // one going already shows its outcome
+    manual_ = true;
     check(true);
 }
 
 void Updater::check(bool manual)
 {
-    // the next one, whatever happens to this one
-    timer_.start(kCheckInterval);
-    if (reply_) {
+    timer_.start(24 * 60 * 60 * 1000);
+    if (busy_) {
         return;
     }
+    busy_ = true;
     manual_ = manual;
-    manifest_.clear();
-    signature_.clear();
-    // made for each check and freed after it: nothing stays loaded in between
+    label_.clear();
+    // made for each check and freed after it
     network_ = new QNetworkAccessManager(this);
-    get(releasePage() + "/download/update.json", &Updater::manifestDone);
+    fetch("update.json", 64 * 1024, [this](const QByteArray& manifest) {
+        fetch("update.json.sig", 1024, [this, manifest](const QByteArray& signature) {
+            evaluate(manifest, signature);
+        });
+    });
 }
 
-void Updater::get(const QString& url, void (Updater::*done)())
+void Updater::fetch(const QString& name, qint64 limit,
+                    std::function<void(const QByteArray&)> then)
 {
-    reply_ = network_->get(makeRequest(url));
-    connect(reply_, &QNetworkReply::finished, this, done);
+    QNetworkRequest request{QUrl(releasePage() + "/download/" + name)};
+    // GitHub answers with a redirect to its storage
+    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
+                         QNetworkRequest::NoLessSafeRedirectPolicy);
+    request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("QuantumvKVM-updater"));
+#if QT_VERSION >= QT_VERSION_CHECK(5, 15, 0)
+    request.setTransferTimeout(5 * 60 * 1000);
+#endif
+    QNetworkReply* reply = network_->get(request);
+    const int run = run_;
+    connect(reply, &QNetworkReply::finished, this, [this, reply, run, name, limit, then]() {
+        reply->deleteLater();
+        if (run != run_) {
+            return;
+        }
+        if (reply->error() != QNetworkReply::NoError) {
+            done(tr("Could not get %1: %2").arg(name, reply->errorString()), true);
+            return;
+        }
+        const QByteArray data = reply->read(limit + 1);
+        if (data.size() > limit) {
+            done(tr("%1 is too large.").arg(name), true);
+            return;
+        }
+        then(data);
+    });
 }
 
-bool Updater::takeReply(QByteArray& data, qint64 limit, const char* what)
+void Updater::evaluate(const QByteArray& manifest, const QByteArray& signature)
 {
-    QNetworkReply* reply = reply_;
-    reply_ = nullptr;
-    reply->deleteLater();
-    if (reply->error() != QNetworkReply::NoError) {
-        // also when the latest release has no update.json yet
-        finish(QString("update check: could not get %1: %2").arg(QString::fromLatin1(what), reply->errorString()),
-               tr("Could not get the update information: %1").arg(reply->errorString()));
-        return false;
-    }
-    data = reply->read(limit + 1);
-    if (data.size() > limit) {
-        finish(QString("update check: %1 is too large, ignored").arg(QString::fromLatin1(what)),
-               tr("The update information is not valid."));
-        return false;
-    }
-    return true;
-}
-
-void Updater::manifestDone()
-{
-    if (takeReply(manifest_, kMaxManifestSize, "update.json")) {
-        get(releasePage() + "/download/update.json.sig", &Updater::signatureDone);
-    }
-}
-
-void Updater::signatureDone()
-{
-    if (takeReply(signature_, kMaxSignatureSize, "update.json.sig")) {
-        evaluate();
-    }
-}
-
-void Updater::evaluate()
-{
-    if (!verifySignature(manifest_, signature_)) {
-        finish("update check: update.json is not signed by the release key, ignored",
-               tr("The update information is not signed by the release key, so it was "
-                  "ignored."), true);
+    if (!verifySignature(manifest, signature)) {
+        done(tr("The update information is not signed by the release key, so it was "
+                "ignored."), true);
         return;
     }
-
-    const QJsonDocument doc = QJsonDocument::fromJson(manifest_);
-    const QJsonObject manifest = doc.object();
-    const QString version = manifest.value("version").toString();
-    commit_ = manifest.value("commit").toString();
-    const auto time = static_cast<qint64>(manifest.value("time").toDouble());
-    if (!doc.isObject() || version.isEmpty() || commit_.size() != 40) {
-        finish("update check: update.json is not valid, ignored",
-               tr("The update information is not valid."), true);
+    const QJsonObject json = QJsonDocument::fromJson(manifest).object();
+    const QString commit = json.value("commit").toString();
+    if (commit == QLatin1String(QVKVM_BUILD_COMMIT) ||
+        static_cast<qint64>(json.value("time").toDouble()) <= QVKVM_BUILD_COMMIT_TIME) {
+        done(tr("Quantum vKVM is up to date."));
         return;
     }
+    label_ = QString("%1 (%2)").arg(json.value("version").toString(), commit.left(7));
 
-    if (commit_ == QString::fromLatin1(QVKVM_BUILD_COMMIT) ||
-            time <= static_cast<qint64>(QVKVM_BUILD_COMMIT_TIME)) {
-        finish("update check: this is the latest release",
-               tr("Quantum vKVM is up to date."));
-        return;
-    }
-
-    label_ = QString("%1 (%2)").arg(version, commit_.left(7));
-    emit updateAvailable(label_);
-
-    if (!installsItself()) {
-        finish(QString("update check: Quantum vKVM %1 is available at %2")
-                   .arg(label_, releasePage()),
-               tr("Quantum vKVM %1 is available.").arg(label_));
-        return;
-    }
-    if (settings_.value(kInstalledCommitKey).toString() == commit_) {
-        finish(QString("update check: Quantum vKVM %1 is available; its installer was "
-                       "already started once, install it from %2").arg(label_, releasePage()),
-               tr("Quantum vKVM %1 is available. Its installer was already started once: "
-                  "download it from the release page to install it.").arg(label_));
-        return;
-    }
-
-    // the installer, by the name and checksum in the signed update.json
-    static const QRegularExpression safe_name(QStringLiteral("^[A-Za-z0-9._-]+-windows-x64\\.exe$"));
-    installer_name_.clear();
-    installer_sha256_.clear();
-    const QJsonObject files = manifest.value("files").toObject();
+    // the file for this install, by its name and checksum in update.json
+    const QString suffix = fileSuffix();
+    QString name;
+    QByteArray sha256;
+    const QJsonObject files = json.value("files").toObject();
     for (auto it = files.begin(); it != files.end(); ++it) {
-        if (safe_name.match(it.key()).hasMatch()) {
-            installer_name_ = it.key();
-            installer_sha256_ = QByteArray::fromHex(it.value().toString().toLatin1());
+        if (!suffix.isEmpty() && it.key().endsWith(suffix) && !it.key().contains('/') &&
+            !it.key().contains('\\')) {
+            name = it.key();
+            sha256 = QByteArray::fromHex(it.value().toString().toLatin1());
         }
     }
-    if (installer_name_.isEmpty() || installer_sha256_.size() != 32) {
-        finish("update check: the release has no Windows installer",
-               tr("Quantum vKVM %1 is available.").arg(label_));
+    if (name.isEmpty() || sha256.size() != 32 || (!manual_ && tried_commit_ == commit)) {
+        emit status(link());
+        done(tr("Quantum vKVM %1 is available.").arg(label_));
         return;
     }
+    tried_commit_ = commit;
 
-    QDir dir(QStandardPaths::writableLocation(QStandardPaths::TempLocation) +
-             "/QuantumvKVM-update");
-    // our own folder: what an earlier update left there goes
+    emit status(tr("Downloading Quantum vKVM %1...").arg(label_.toHtmlEscaped()));
+    fetch(name, kMaxFileSize, [this, name, sha256](const QByteArray& data) {
+        if (QCryptographicHash::hash(data, QCryptographicHash::Sha256) != sha256) {
+            done(tr("The downloaded %1 is not the released one, so it was not "
+                    "installed.").arg(name), true);
+            return;
+        }
+        install(name, data);
+    });
+}
+
+QString Updater::link() const
+{
+    return tr("<a href=\"%1\">Quantum vKVM %2 is available</a>")
+        .arg(releasePage(), label_.toHtmlEscaped());
+}
+
+void Updater::install(const QString& name, const QByteArray& data)
+{
+    // the user's own folders: on Linux not /tmp, where another user could
+    // swap the package before apt installs it as root
+#if defined(Q_OS_WIN)
+    const QString base = QStandardPaths::writableLocation(QStandardPaths::TempLocation);
+#else
+    const QString base = QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation);
+#endif
+    QDir dir(base + "/QuantumvKVM-update");
     dir.removeRecursively();
-    if (!dir.mkpath(".")) {
-        finish("update check: could not make a folder for the installer", "", true);
+    QFile file(dir.filePath(name));
+    if (!dir.mkpath(".") || !file.open(QIODevice::WriteOnly) ||
+        file.write(data) != data.size() || !file.flush()) {
+        done(tr("Could not save %1: %2").arg(name, file.errorString()), true);
         return;
     }
-    installer_file_.setFileName(dir.filePath(installer_name_));
-    if (!installer_file_.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-        finish(QString("update check: could not write %1").arg(installer_file_.fileName()),
-               "", true);
+    file.close();
+    const QString path = file.fileName();
+    emit status(tr("Installing Quantum vKVM %1...").arg(label_.toHtmlEscaped()));
+
+#if defined(Q_OS_WIN)
+    if (!qvkvm::DataDirectories::portable()) {
+        // setup stops Quantum vKVM, shows its progress and starts it again
+        if (!shellRun(path, "/SILENT /SUPPRESSMSGBOXES /NORESTART /UPDATE=1", SW_SHOWNORMAL)) {
+            done(tr("The installer of Quantum vKVM %1 did not start.").arg(label_), true);
+            return;
+        }
+        done(tr("Installing Quantum vKVM %1. It stops and starts again when done.").arg(label_));
         return;
     }
-    installer_hash_.reset();
-    installer_size_ = 0;
-    emit logInfo(QString("update check: downloading %1").arg(installer_name_));
-    get(releasePage() + "/download/" + installer_name_, &Updater::installerDone);
-    connect(reply_, &QNetworkReply::readyRead, this, &Updater::installerData);
+    // portable: once this has quit, the zip is extracted over its folder
+    // (tar.exe, part of Windows 10 and 11) and it starts again
+    const QString script = dir.filePath("update.cmd");
+    QFile cmd(script);
+    const QByteArray text =
+        "@echo off\r\n"
+        ":wait\r\n"
+        "tasklist /fo csv /fi \"PID eq %1\" | find \"\"\"%1\"\"\" >nul && "
+        "(ping -n 2 127.0.0.1 >nul & goto wait)\r\n"
+        "tar -xf \"%~2\" -C \"%~3\"\r\n"
+        "start \"\" \"%~3\\qvkvm.exe\"\r\n";
+    if (!cmd.open(QIODevice::WriteOnly) || cmd.write(text) != text.size()) {
+        done(tr("Could not save %1: %2").arg(script, cmd.errorString()), true);
+        return;
+    }
+    cmd.close();
+    const QString args = QString("/c \"\"%1\" %2 \"%3\" \"%4\"\"")
+        .arg(QDir::toNativeSeparators(script))
+        .arg(QCoreApplication::applicationPid())
+        .arg(QDir::toNativeSeparators(path),
+             QDir::toNativeSeparators(QCoreApplication::applicationDirPath()));
+    if (!shellRun(QStringLiteral("cmd.exe"), args, SW_HIDE)) {
+        done(tr("The update of Quantum vKVM %1 did not start.").arg(label_), true);
+        return;
+    }
+    done(tr("Updating to Quantum vKVM %1. It stops and starts again when done.").arg(label_));
+    emit quitForUpdate(false);
+#elif defined(Q_OS_LINUX)
+    // apt as root, through pkexec, which asks for the password. (pkexec
+    // clears the environment: no terminal to answer questions in)
+    auto* apt = new QProcess(this);
+    apt->setProcessChannelMode(QProcess::MergedChannels);
+    const QString label = label_;
+    connect(apt, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this,
+            [this, apt, label](int code, QProcess::ExitStatus exit) {
+        apt->deleteLater();
+        if (exit == QProcess::NormalExit && code == 0) {
+            emit logInfo(QString("update: installed Quantum vKVM %1").arg(label));
+            emit quitForUpdate(true);
+            return;
+        }
+        emit status(link());
+        emit logError(QString("update: installing Quantum vKVM %1 failed (%2): %3")
+                          .arg(label).arg(code)
+                          .arg(QString::fromLocal8Bit(apt->readAll()).right(2000)));
+    });
+    apt->start(QStringLiteral("pkexec"),
+               {QStringLiteral("/usr/bin/env"), QStringLiteral("DEBIAN_FRONTEND=noninteractive"),
+                QStringLiteral("/usr/bin/apt-get"), QStringLiteral("install"),
+                QStringLiteral("-y"), path});
+    if (!apt->waitForStarted(5000)) {
+        apt->disconnect(this);
+        apt->deleteLater();
+        done(tr("Could not start pkexec to install %1.").arg(path), true);
+        return;
+    }
+    done(tr("Installing Quantum vKVM %1. It starts again when done.").arg(label_));
+#else
+    (void) path;
+#endif
 }
 
-void Updater::installerData()
+void Updater::done(const QString& text, bool error)
 {
-    const QByteArray data = reply_->readAll();
-    installer_size_ += data.size();
-    if (installer_size_ > kMaxInstallerSize) {
-        // finished follows, with the abort as its error
-        reply_->abort();
-        return;
+    if (error && !label_.isEmpty()) {
+        // the release page, to install it by hand
+        emit status(link());
     }
-    installer_hash_.addData(data);
-    installer_file_.write(data);
-}
-
-void Updater::installerDone()
-{
-    if (reply_->error() == QNetworkReply::NoError) {
-        installerData();
-    }
-    QNetworkReply* reply = reply_;
-    reply_ = nullptr;
-    reply->deleteLater();
-
-    const bool written = installer_file_.flush() && installer_file_.error() == QFile::NoError;
-    installer_file_.close();
-    if (reply->error() != QNetworkReply::NoError || !written) {
-        installer_file_.remove();
-        finish(QString("update check: could not download %1: %2")
-                   .arg(installer_name_, written ? reply->errorString() : installer_file_.errorString()),
-               tr("Quantum vKVM %1 is available, but its installer could not be downloaded.")
-                   .arg(label_), true);
-        return;
-    }
-    if (installer_hash_.result() != installer_sha256_) {
-        installer_file_.remove();
-        finish(QString("update check: %1 does not match update.json, not run").arg(installer_name_),
-               tr("Quantum vKVM %1 is available, but the downloaded installer is not the "
-                  "released one, so it was not run.").arg(label_), true);
-        return;
-    }
-
-    settings_.setValue(kInstalledCommitKey, commit_);
-    settings_.sync();
-    // /UPDATE=1: the installer starts Quantum vKVM again when it's done
-    const QStringList args{"/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/UPDATE=1"};
-    if (!QProcess::startDetached(QDir::toNativeSeparators(installer_file_.fileName()), args)) {
-        settings_.remove(kInstalledCommitKey);
-        finish(QString("update check: could not start %1").arg(installer_file_.fileName()),
-               tr("Quantum vKVM %1 is available, but its installer could not be started.")
-                   .arg(label_), true);
-        return;
-    }
-    emit installing(label_);
-    finish(QString("update check: installing Quantum vKVM %1").arg(label_),
-           tr("Installing Quantum vKVM %1. It stops and starts again when done.").arg(label_));
-}
-
-void Updater::finish(const QString& log, const QString& message, bool error)
-{
     if (error) {
-        emit logError(log);
+        emit logError("update check: " + text);
     } else {
-        emit logInfo(log);
+        emit logInfo("update check: " + text);
     }
-    if (manual_ && !message.isEmpty()) {
-        emit checkResult(message);
+    if (manual_) {
+        emit checkResult(text);
     }
     manual_ = false;
+    busy_ = false;
     if (network_) {
         network_->deleteLater();
         network_ = nullptr;

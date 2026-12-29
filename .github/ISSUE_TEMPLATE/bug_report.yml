@@ -23,6 +23,7 @@ body:
       label: Version
       description: What version of Quantum vKVM are you running?
       options:
+        - v4.0.3
         - v4.0.2
         - v4.0.1
         - v4.0.0

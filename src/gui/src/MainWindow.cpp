@@ -253,7 +253,7 @@ void MainWindow::open()
 
 void MainWindow::setupUpdater()
 {
-    updater_ = new Updater(m_Settings, this);
+    updater_ = new Updater(this);
     connect(updater_, &Updater::logInfo, this, &MainWindow::appendLogInfo);
     connect(updater_, &Updater::logError, this, &MainWindow::appendLogError);
 
@@ -264,27 +264,23 @@ void MainWindow::setupUpdater()
     // after the status text, before the spacer
     ui_->horizontalLayout->insertWidget(2, update_label_);
 
-    connect(updater_, &Updater::updateAvailable, this, [this](const QString& label) {
-        update_label_->setText(tr("<a href=\"%1\">Quantum vKVM %2 is available</a>")
-                                   .arg(Updater::releasePage(), label.toHtmlEscaped()));
+    connect(updater_, &Updater::status, this, [this](const QString& text) {
+        update_label_->setText(text);
         update_label_->show();
-        // once per release, not every day
-        if (update_notified_ != label && m_pTrayIcon && QSystemTrayIcon::supportsMessages()) {
-            update_notified_ = label;
+        // a link to a release: once per release in the tray, not every day
+        if (text.startsWith("<a") && update_notified_ != text && m_pTrayIcon &&
+            QSystemTrayIcon::supportsMessages()) {
+            update_notified_ = text;
             m_pTrayIcon->showMessage(tr("Quantum vKVM update"),
-                                     tr("Quantum vKVM %1 is available. Click to open its page.")
-                                         .arg(label));
-        }
-    });
-    connect(updater_, &Updater::installing, this, [this](const QString& label) {
-        if (m_pTrayIcon && QSystemTrayIcon::supportsMessages()) {
-            m_pTrayIcon->showMessage(tr("Quantum vKVM update"),
-                                     tr("Installing Quantum vKVM %1. It stops and starts "
-                                        "again when done.").arg(label));
+                                     tr("A new version is available. Click to open its page."));
         }
     });
     connect(updater_, &Updater::checkResult, this, [this](const QString& message) {
         QMessageBox::information(this, tr("Quantum vKVM"), message);
+    });
+    connect(updater_, &Updater::quitForUpdate, this, [this](bool restart) {
+        restart_requested_ = restart;
+        quit_app();
     });
     connect(check_updates_action_, &QAction::triggered, updater_, &Updater::checkNow);
 }

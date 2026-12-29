@@ -18,73 +18,61 @@
 #pragma once
 
 #include <QByteArray>
-#include <QCryptographicHash>
-#include <QFile>
 #include <QObject>
 #include <QString>
 #include <QTimer>
 
-class QNetworkAccessManager;
-class QNetworkReply;
-class QSettings;
+#include <functional>
 
-// Checks the latest GitHub release. Each release has update.json (its
-// version, the commit it was built from, that commit's time and the SHA-256
-// of each file), signed with the release key: update.json.sig. A release
-// built from another, newer, commit than this build is an update. The
-// installed Windows version downloads its installer, checks it against
-// update.json and runs it; the others only say an update is available.
+class QNetworkAccessManager;
+
+// Checks the latest GitHub release: update.json (version, commit, its time
+// and the SHA-256 of each file), signed with the release key in
+// update.json.sig. A release from a newer commit is an update. Its file for
+// this install is downloaded, checked and installed: the Windows installer
+// is run, a portable copy's files are replaced, a Debian or Ubuntu package
+// is installed with apt. Other installs get a link to the release.
 class Updater : public QObject
 {
     Q_OBJECT
 
 public:
-    Updater(QSettings& settings, QObject* parent);
+    explicit Updater(QObject* parent);
 
     // checks a minute from now, then once a day
     void start();
     void stop();
-    // checks right away; the result comes as checkResult
+    // checks right away; the outcome comes as checkResult
     void checkNow();
 
-    // the address of the latest release's page
     static QString releasePage();
-    // false in a build made outside the release workflow: it can't compare
-    static bool knowsItsCommit();
 
 signals:
     void logInfo(const QString& text);
     void logError(const QString& text);
-    // a newer release exists; label is its version and commit
-    void updateAvailable(const QString& label);
-    // the installer was started: it stops and restarts Quantum vKVM
-    void installing(const QString& label);
-    // the outcome of checkNow, for the user
-    void checkResult(const QString& message);
+    // what is going on, for the main window; rich text
+    void status(const QString& text);
+    // the outcome of checkNow
+    void checkResult(const QString& text);
+    // the update is in place or is put in place once this quits: quit, and
+    // start again if restart is set
+    void quitForUpdate(bool restart);
 
 private:
     void check(bool manual);
-    void get(const QString& url, void (Updater::*done)());
-    bool takeReply(QByteArray& data, qint64 limit, const char* what);
-    void manifestDone();
-    void signatureDone();
-    void evaluate();
-    void installerData();
-    void installerDone();
-    void finish(const QString& log, const QString& message, bool error = false);
+    void fetch(const QString& name, qint64 limit, std::function<void(const QByteArray&)> done);
+    void evaluate(const QByteArray& manifest, const QByteArray& signature);
+    void install(const QString& name, const QByteArray& data);
+    void done(const QString& text, bool error = false);
+    QString link() const;
 
-    QSettings& settings_;
     QNetworkAccessManager* network_ = nullptr;
     QTimer timer_;
-    QNetworkReply* reply_ = nullptr;
+    // a check is going; its number, so a stopped one's replies are ignored
+    bool busy_ = false;
+    int run_ = 0;
     bool manual_ = false;
-    QByteArray manifest_;
-    QByteArray signature_;
     QString label_;
-    QString commit_;
-    QString installer_name_;
-    QByteArray installer_sha256_;
-    QFile installer_file_;
-    QCryptographicHash installer_hash_{QCryptographicHash::Sha256};
-    qint64 installer_size_ = 0;
+    // installed automatically once per run of the program, not every day
+    QString tried_commit_;
 };
