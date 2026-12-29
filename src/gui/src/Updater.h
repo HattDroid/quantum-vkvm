@@ -28,8 +28,9 @@ class QNetworkAccessManager;
 
 // Checks the latest GitHub release: update.json (version, commit, its time
 // and the SHA-256 of each file), signed with the release key in
-// update.json.sig. A release from a newer commit is an update. Its file for
-// this install is downloaded, checked and installed: the Windows installer
+// update.json.sig. A release from a newer commit is an update. If the user
+// wants it, its file for this install is downloaded, checked and installed:
+// the Windows installer
 // is run, a portable copy's files are replaced, a Debian or Ubuntu package
 // is installed with apt. Other installs get a link to the release.
 class Updater : public QObject
@@ -47,6 +48,9 @@ public:
 
     static QString releasePage();
 
+    // downloads and installs the update offered by installOffered
+    void installUpdate();
+
 signals:
     void logInfo(const QString& text);
     void logError(const QString& text);
@@ -54,6 +58,9 @@ signals:
     void status(const QString& text);
     // the outcome of checkNow
     void checkResult(const QString& text);
+    // a newer release can be installed: installUpdate() does it, if the
+    // user wants it
+    void installOffered(const QString& label);
     // the update is in place or is put in place once this quits: quit, and
     // start again if restart is set
     void quitForUpdate(bool restart);
@@ -73,6 +80,8 @@ private:
     int run_ = 0;
     bool manual_ = false;
     QString label_;
+    QString file_name_;
+    QByteArray file_sha256_;
     // installed automatically once per run of the program, not every day
     QString tried_commit_;
 };

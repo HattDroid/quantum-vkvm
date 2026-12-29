@@ -130,7 +130,11 @@ begin
   Exec(ExpandConstant('{sys}\sc.exe'), 'stop {#MyAppServiceName}', '', SW_HIDE,
        ewWaitUntilTerminated, ResultCode);
   Exec(ExpandConstant('{sys}\taskkill.exe'),
-       '/f /t /im {#MyAppServiceExe} /im qvkvms.exe /im qvkvmc.exe /im {#MyAppExeName}', '',
+       '/f /t /im {#MyAppServiceExe} /im qvkvms.exe /im qvkvmc.exe', '',
+       SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  // the GUI without /t: an update it started is its child, and /t killed
+  // setup itself before it installed anything
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/f /im {#MyAppExeName}', '',
        SW_HIDE, ewWaitUntilTerminated, ResultCode);
 end;
 

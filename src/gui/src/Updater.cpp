@@ -201,6 +201,7 @@ void Updater::check(bool manual)
     busy_ = true;
     manual_ = manual;
     label_.clear();
+    file_name_.clear();
     // made for each check and freed after it
     network_ = new QNetworkAccessManager(this);
     fetch("update.json", 64 * 1024, [this](const QByteArray& manifest) {
@@ -274,8 +275,28 @@ void Updater::evaluate(const QByteArray& manifest, const QByteArray& signature)
         done(tr("Quantum vKVM %1 is available.").arg(label_));
         return;
     }
+    // asked once per release while this runs; a check from the menu asks again
     tried_commit_ = commit;
+    file_name_ = name;
+    file_sha256_ = sha256;
+    emit status(link());
+    // the question is the answer, no message box first
+    manual_ = false;
+    done(tr("Quantum vKVM %1 is available.").arg(label_));
+    emit installOffered(label_);
+}
 
+void Updater::installUpdate()
+{
+    if (busy_ || file_name_.isEmpty()) {
+        return;
+    }
+    busy_ = true;
+    // the user asked for it: what goes wrong is shown
+    manual_ = true;
+    network_ = new QNetworkAccessManager(this);
+    const QString name = file_name_;
+    const QByteArray sha256 = file_sha256_;
     emit status(tr("Downloading Quantum vKVM %1...").arg(label_.toHtmlEscaped()));
     fetch(name, kMaxFileSize, [this, name, sha256](const QByteArray& data) {
         if (QCryptographicHash::hash(data, QCryptographicHash::Sha256) != sha256) {

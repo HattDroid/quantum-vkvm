@@ -278,6 +278,14 @@ void MainWindow::setupUpdater()
     connect(updater_, &Updater::checkResult, this, [this](const QString& message) {
         QMessageBox::information(this, tr("Quantum vKVM"), message);
     });
+    connect(updater_, &Updater::installOffered, this, [this](const QString& label) {
+        if (QMessageBox::question(this, tr("Quantum vKVM update"),
+                tr("Quantum vKVM %1 is available. Install it now?\n\nQuantum vKVM stops "
+                   "while it installs and starts again when done.").arg(label))
+                == QMessageBox::Yes) {
+            updater_->installUpdate();
+        }
+    });
     connect(updater_, &Updater::quitForUpdate, this, [this](bool restart) {
         restart_requested_ = restart;
         quit_app();
