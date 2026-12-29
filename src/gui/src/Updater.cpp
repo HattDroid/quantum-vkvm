@@ -30,6 +30,7 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QDesktopServices>
+#include <QProcess>
 #include <QStandardPaths>
 #include <QSysInfo>
 #include <QUrl>
@@ -37,17 +38,6 @@
 #include <openssl/err.h>
 #include <openssl/evp.h>
 #include <openssl/pem.h>
-
-#if defined(Q_OS_WIN)
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-#include <shellapi.h>
-#endif
 
 // given by the build (cmake/Version.cmake) when CI wrote build_id
 #ifndef QVKVM_BUILD_COMMIT
@@ -85,22 +75,6 @@ bool verifySignature(const QByteArray& data, const QByteArray& signature)
     return ok;
 }
 
-#if defined(Q_OS_WIN)
-// through the shell, which asks for administrator rights when the program
-// needs them (the installer does: started directly, it just failed)
-bool shellRun(const QString& file, const QString& parameters, int show)
-{
-    const std::wstring f = QDir::toNativeSeparators(file).toStdWString();
-    const std::wstring p = parameters.toStdWString();
-    SHELLEXECUTEINFOW info = {};
-    info.cbSize = sizeof(info);
-    info.fMask = SEE_MASK_NOASYNC;
-    info.lpFile = f.c_str();
-    info.lpParameters = p.c_str();
-    info.nShow = show;
-    return ShellExecuteExW(&info) != FALSE;
-}
-#endif
 
 // the end of the name of the release file this install updates with; empty
 // when it can't update itself
@@ -253,7 +227,6 @@ void Updater::evaluate(const QByteArray& manifest, const QByteArray& signature)
     const QString commit = json.value("commit").toString();
     if (commit == QLatin1String(QVKVM_BUILD_COMMIT) ||
         static_cast<qint64>(json.value("time").toDouble()) <= QVKVM_BUILD_COMMIT_TIME) {
-        emit installable(false);
         done(tr("Quantum vKVM is up to date."));
         return;
     }
@@ -272,26 +245,20 @@ void Updater::evaluate(const QByteArray& manifest, const QByteArray& signature)
         }
     }
     if (name.isEmpty() || sha256.size() != 32) {
-        emit status(link());
-        emit installable(false);
         done(tr("Quantum vKVM %1 is available.").arg(label_));
         return;
     }
     file_name_ = name;
     file_sha256_ = sha256;
-    emit status(link());
-    emit installable(true);
     // asked once per release while this runs (the Install button stays); a
-    // check from the menu asks again
-    if (!manual_ && tried_commit_ == commit) {
-        done(tr("Quantum vKVM %1 is available.").arg(label_));
-        return;
-    }
+    // check from the menu asks again. the question is the answer to it
+    const bool ask = manual_ || tried_commit_ != commit;
     tried_commit_ = commit;
-    // the question is the answer, no message box first
     manual_ = false;
     done(tr("Quantum vKVM %1 is available.").arg(label_));
-    emit installOffered(label_);
+    if (ask) {
+        emit installOffered(label_);
+    }
 }
 
 void Updater::installUpdate()
@@ -302,18 +269,15 @@ void Updater::installUpdate()
     busy_ = true;
     // the user asked for it: what goes wrong is shown
     manual_ = true;
-    emit installable(false);
     network_ = new QNetworkAccessManager(this);
-    const QString name = file_name_;
-    const QByteArray sha256 = file_sha256_;
-    emit status(tr("Downloading Quantum vKVM %1...").arg(label_.toHtmlEscaped()));
-    fetch(name, kMaxFileSize, [this, name, sha256](const QByteArray& data) {
-        if (QCryptographicHash::hash(data, QCryptographicHash::Sha256) != sha256) {
+    emit status(tr("Downloading Quantum vKVM %1...").arg(label_.toHtmlEscaped()), false);
+    fetch(file_name_, kMaxFileSize, [this](const QByteArray& data) {
+        if (QCryptographicHash::hash(data, QCryptographicHash::Sha256) != file_sha256_) {
             done(tr("The downloaded %1 is not the released one, so it was not "
-                    "installed.").arg(name), true);
+                    "installed.").arg(file_name_), true);
             return;
         }
-        install(name, data);
+        install(file_name_, data);
     });
 }
 
@@ -342,66 +306,51 @@ void Updater::install(const QString& name, const QByteArray& data)
     }
     file.close();
     const QString path = file.fileName();
-    emit status(tr("Installing Quantum vKVM %1...").arg(label_.toHtmlEscaped()));
 
 #if defined(Q_OS_WIN)
-    if (!qvkvm::DataDirectories::portable()) {
-        // the installer with its own windows, so any problem shows there. it
-        // stops Quantum vKVM and starts it again, also when it fails
-        if (!shellRun(path, "/UPDATE=1", SW_SHOWNORMAL)) {
-            done(tr("The installer of Quantum vKVM %1 did not start.").arg(label_), true);
+    if (qvkvm::DataDirectories::portable()) {
+        // once this has quit, the zip is extracted over its folder (tar.exe
+        // is part of Windows 10 and 11) and it starts again
+        const QString script = dir.filePath("update.cmd");
+        const QString pid = QString::number(QCoreApplication::applicationPid());
+        const QString app = QDir::toNativeSeparators(QCoreApplication::applicationDirPath());
+        QFile cmd(script);
+        const QString text = QString(
+            "@echo off\r\n"
+            ":wait\r\n"
+            "tasklist /fo csv /fi \"PID eq %1\" | find \"\"\"%1\"\"\" >nul && "
+            "(ping -n 2 127.0.0.1 >nul & goto wait)\r\n"
+            "tar -xf \"%2\" -C \"%3\"\r\n"
+            "start \"\" \"%3\\qvkvm.exe\"\r\n")
+            .arg(pid, QDir::toNativeSeparators(path), app);
+        // its window shows what it does
+        bool started = cmd.open(QIODevice::WriteOnly) && cmd.write(text.toLocal8Bit()) >= 0;
+        cmd.close();
+        started = started && QProcess::startDetached(QStringLiteral("cmd.exe"),
+            {QStringLiteral("/c"), QDir::toNativeSeparators(script)});
+        if (!started) {
+            done(tr("The update of Quantum vKVM %1 did not start.").arg(label_), true);
             return;
         }
-        done(tr("The installer of Quantum vKVM %1 is open.").arg(label_));
+        done(tr("Updating to Quantum vKVM %1. It stops and starts again when done.").arg(label_));
+        emit quitForUpdate();
         return;
     }
-    // portable: once this has quit, the zip is extracted over its folder
-    // (tar.exe, part of Windows 10 and 11) and it starts again
-    const QString script = dir.filePath("update.cmd");
-    QFile cmd(script);
-    const QByteArray text =
-        "@echo off\r\n"
-        ":wait\r\n"
-        "tasklist /fo csv /fi \"PID eq %1\" | find \"\"\"%1\"\"\" >nul && "
-        "(ping -n 2 127.0.0.1 >nul & goto wait)\r\n"
-        "tar -xf \"%~2\" -C \"%~3\"\r\n"
-        "start \"\" \"%~3\\qvkvm.exe\"\r\n";
-    if (!cmd.open(QIODevice::WriteOnly) || cmd.write(text) != text.size()) {
-        done(tr("Could not save %1: %2").arg(script, cmd.errorString()), true);
-        return;
-    }
-    cmd.close();
-    const QString args = QString("/c \"\"%1\" %2 \"%3\" \"%4\"\"")
-        .arg(QDir::toNativeSeparators(script))
-        .arg(QCoreApplication::applicationPid())
-        .arg(QDir::toNativeSeparators(path),
-             QDir::toNativeSeparators(QCoreApplication::applicationDirPath()));
-    if (!shellRun(QStringLiteral("cmd.exe"), args, SW_HIDE)) {
-        done(tr("The update of Quantum vKVM %1 did not start.").arg(label_), true);
-        return;
-    }
-    done(tr("Updating to Quantum vKVM %1. It stops and starts again when done.").arg(label_));
-    emit quitForUpdate(false);
-#elif defined(Q_OS_LINUX)
-    // the system's package installer, which asks for the password and shows
-    // any problem
-    if (!QDesktopServices::openUrl(QUrl::fromLocalFile(path))) {
-        done(tr("No program opened the package of Quantum vKVM %1: %2").arg(label_, path), true);
-        return;
-    }
-    done(tr("The package of Quantum vKVM %1 is open in the package installer. Once it is "
-            "installed, start Quantum vKVM again.").arg(label_));
-#else
-    (void) path;
 #endif
+    // the installer (on Windows through the shell, which asks for
+    // administrator rights) or the system's package installer: any problem
+    // shows there
+    if (!QDesktopServices::openUrl(QUrl::fromLocalFile(path))) {
+        done(tr("Nothing opened %1.").arg(path), true);
+        return;
+    }
+    done(tr("The installer of Quantum vKVM %1 is open.").arg(label_));
 }
 
 void Updater::done(const QString& text, bool error)
 {
-    if (error && !label_.isEmpty()) {
-        // the release page, to install it by hand
-        emit status(link());
-    }
+    // a newer release: its page, and the button to install it (again)
+    emit status(label_.isEmpty() ? QString() : link(), !file_name_.isEmpty());
     if (error) {
         emit logError("update check: " + text);
     } else {
@@ -412,10 +361,6 @@ void Updater::done(const QString& text, bool error)
     }
     manual_ = false;
     busy_ = false;
-    if (error && !file_name_.isEmpty()) {
-        // to try again
-        emit installable(true);
-    }
     if (network_) {
         network_->deleteLater();
         network_ = nullptr;

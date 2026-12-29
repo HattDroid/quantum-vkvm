@@ -75,9 +75,7 @@ Filename: {sys}\sc.exe; Parameters: "create {#MyAppServiceName} start= auto binP
 Filename: {sys}\sc.exe; Parameters: "config {#MyAppServiceName} binPath= ""\""{app}\{#MyAppServiceExe}\"""""; Flags: runhidden
 Filename: {sys}\sc.exe; Parameters: "description {#MyAppServiceName} ""{#MyAppServiceDesc}"""; Flags: runhidden
 Filename: {sys}\sc.exe; Parameters: "start {#MyAppServiceName}"; Flags: runhidden
-Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent; Check: not IsGuiUpdate
-; an update started by the GUI (/UPDATE=1): setup stopped the GUI, start it again for the user
-Filename: "{app}\{#MyAppExeName}"; Flags: nowait runasoriginaluser; Check: IsGuiUpdate
+Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
 
 [InstallDelete]
 ; shortcuts left by an InputLeap install
@@ -95,15 +93,9 @@ Filename: {sys}\netsh.exe; Parameters: "advfirewall firewall delete rule name=""
 [Code]
 var
   PreviousAppDir: String;
-  // an update started by the GUI: setup stopped it, and finished installing
-  StoppedRunningCopy: Boolean;
+  // setup stopped a running GUI, and finished installing
+  StoppedGui: Boolean;
   Installed: Boolean;
-
-// started by the GUI's update (/UPDATE=1), which wants the GUI back afterwards
-function IsGuiUpdate(): Boolean;
-begin
-  Result := ExpandConstant('{param:update|0}') = '1';
-end;
 
 function OldAppDir(Param: String): String;
 begin
@@ -136,15 +128,15 @@ begin
        '/f /t /im {#MyAppServiceExe} /im qvkvms.exe /im qvkvmc.exe', '',
        SW_HIDE, ewWaitUntilTerminated, ResultCode);
   // the GUI without /t: an update it started is its child, and /t killed
-  // setup itself before it installed anything
-  Exec(ExpandConstant('{sys}\taskkill.exe'), '/f /im {#MyAppExeName}', '',
-       SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  // setup itself before it installed anything. (0: it was running)
+  if Exec(ExpandConstant('{sys}\taskkill.exe'), '/f /im {#MyAppExeName}', '',
+          SW_HIDE, ewWaitUntilTerminated, ResultCode) and (ResultCode = 0) then
+    StoppedGui := True;
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   StopRunningCopy();
-  StoppedRunningCopy := True;
   Result := '';
 end;
 
@@ -154,14 +146,15 @@ begin
     Installed := True;
 end;
 
-// an update that failed or was cancelled after the GUI was stopped: start
-// the GUI that is there again ([Run] starts it after a successful one)
+// an install that failed or was cancelled after the GUI was stopped: start
+// the GUI that is there again (the finish page starts it after one that
+// worked)
 procedure DeinitializeSetup();
 var
   ResultCode: Integer;
   Exe: String;
 begin
-  if IsGuiUpdate() and StoppedRunningCopy and not Installed then
+  if StoppedGui and not Installed then
   begin
     Exe := ExpandConstant('{app}\{#MyAppExeName}');
     if FileExists(Exe) then

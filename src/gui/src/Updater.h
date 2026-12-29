@@ -54,18 +54,16 @@ public:
 signals:
     void logInfo(const QString& text);
     void logError(const QString& text);
-    // what is going on, for the main window; rich text
-    void status(const QString& text);
+    // what is going on, for the main window (rich text; empty hides it),
+    // and whether installUpdate() can be called: the Install button
+    void status(const QString& text, bool installable);
     // the outcome of checkNow
     void checkResult(const QString& text);
     // a newer release can be installed: installUpdate() does it, if the
     // user wants it
     void installOffered(const QString& label);
-    // whether installUpdate() can be called now: shows the Install button
-    void installable(bool can);
-    // the update is in place or is put in place once this quits: quit, and
-    // start again if restart is set
-    void quitForUpdate(bool restart);
+    // a portable copy's files are replaced once this quits: quit
+    void quitForUpdate();
 
 private:
     void check(bool manual);
@@ -84,6 +82,6 @@ private:
     QString label_;
     QString file_name_;
     QByteArray file_sha256_;
-    // installed automatically once per run of the program, not every day
+    // the release already offered while this runs: not asked again every day
     QString tried_commit_;
 };

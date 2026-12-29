@@ -268,11 +268,11 @@ void MainWindow::setupUpdater()
     update_button_->hide();
     ui_->horizontalLayout->insertWidget(3, update_button_);
     connect(update_button_, &QPushButton::clicked, updater_, &Updater::installUpdate);
-    connect(updater_, &Updater::installable, update_button_, &QPushButton::setVisible);
 
-    connect(updater_, &Updater::status, this, [this](const QString& text) {
+    connect(updater_, &Updater::status, this, [this](const QString& text, bool installable) {
         update_label_->setText(text);
-        update_label_->show();
+        update_label_->setVisible(!text.isEmpty());
+        update_button_->setVisible(installable);
         // a link to a release: once per release in the tray, not every day
         if (text.startsWith("<a") && update_notified_ != text && m_pTrayIcon &&
             QSystemTrayIcon::supportsMessages()) {
@@ -291,10 +291,7 @@ void MainWindow::setupUpdater()
             updater_->installUpdate();
         }
     });
-    connect(updater_, &Updater::quitForUpdate, this, [this](bool restart) {
-        restart_requested_ = restart;
-        quit_app();
-    });
+    connect(updater_, &Updater::quitForUpdate, this, &MainWindow::quit_app);
     connect(check_updates_action_, &QAction::triggered, updater_, &Updater::checkNow);
 }
 
