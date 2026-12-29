@@ -45,6 +45,7 @@
 #include <QFontDatabase>
 #include <QSaveFile>
 #include <QDesktopServices>
+#include <QPushButton>
 #include <QRegularExpression>
 
 #if defined(Q_OS_MAC)
@@ -263,6 +264,11 @@ void MainWindow::setupUpdater()
     update_label_->hide();
     // after the status text, before the spacer
     ui_->horizontalLayout->insertWidget(2, update_label_);
+    update_button_ = new QPushButton(tr("Install"), this);
+    update_button_->hide();
+    ui_->horizontalLayout->insertWidget(3, update_button_);
+    connect(update_button_, &QPushButton::clicked, updater_, &Updater::installUpdate);
+    connect(updater_, &Updater::installable, update_button_, &QPushButton::setVisible);
 
     connect(updater_, &Updater::status, this, [this](const QString& text) {
         update_label_->setText(text);
@@ -280,8 +286,7 @@ void MainWindow::setupUpdater()
     });
     connect(updater_, &Updater::installOffered, this, [this](const QString& label) {
         if (QMessageBox::question(this, tr("Quantum vKVM update"),
-                tr("Quantum vKVM %1 is available. Install it now?\n\nQuantum vKVM stops "
-                   "while it installs and starts again when done.").arg(label))
+                tr("Quantum vKVM %1 is available. Install it now?").arg(label))
                 == QMessageBox::Yes) {
             updater_->installUpdate();
         }

@@ -214,6 +214,7 @@ public slots:
         Updater* updater_ = nullptr;
         QAction* check_updates_action_ = nullptr;
         QLabel* update_label_ = nullptr;
+        QPushButton* update_button_ = nullptr;
         QString update_notified_;
 
 private slots:

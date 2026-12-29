@@ -29,7 +29,7 @@
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
-#include <QProcess>
+#include <QDesktopServices>
 #include <QStandardPaths>
 #include <QSysInfo>
 #include <QUrl>
@@ -253,6 +253,7 @@ void Updater::evaluate(const QByteArray& manifest, const QByteArray& signature)
     const QString commit = json.value("commit").toString();
     if (commit == QLatin1String(QVKVM_BUILD_COMMIT) ||
         static_cast<qint64>(json.value("time").toDouble()) <= QVKVM_BUILD_COMMIT_TIME) {
+        emit installable(false);
         done(tr("Quantum vKVM is up to date."));
         return;
     }
@@ -270,16 +271,23 @@ void Updater::evaluate(const QByteArray& manifest, const QByteArray& signature)
             sha256 = QByteArray::fromHex(it.value().toString().toLatin1());
         }
     }
-    if (name.isEmpty() || sha256.size() != 32 || (!manual_ && tried_commit_ == commit)) {
+    if (name.isEmpty() || sha256.size() != 32) {
         emit status(link());
+        emit installable(false);
         done(tr("Quantum vKVM %1 is available.").arg(label_));
         return;
     }
-    // asked once per release while this runs; a check from the menu asks again
-    tried_commit_ = commit;
     file_name_ = name;
     file_sha256_ = sha256;
     emit status(link());
+    emit installable(true);
+    // asked once per release while this runs (the Install button stays); a
+    // check from the menu asks again
+    if (!manual_ && tried_commit_ == commit) {
+        done(tr("Quantum vKVM %1 is available.").arg(label_));
+        return;
+    }
+    tried_commit_ = commit;
     // the question is the answer, no message box first
     manual_ = false;
     done(tr("Quantum vKVM %1 is available.").arg(label_));
@@ -294,6 +302,7 @@ void Updater::installUpdate()
     busy_ = true;
     // the user asked for it: what goes wrong is shown
     manual_ = true;
+    emit installable(false);
     network_ = new QNetworkAccessManager(this);
     const QString name = file_name_;
     const QByteArray sha256 = file_sha256_;
@@ -317,7 +326,7 @@ QString Updater::link() const
 void Updater::install(const QString& name, const QByteArray& data)
 {
     // the user's own folders: on Linux not /tmp, where another user could
-    // swap the package before apt installs it as root
+    // swap the package before it is installed as root
 #if defined(Q_OS_WIN)
     const QString base = QStandardPaths::writableLocation(QStandardPaths::TempLocation);
 #else
@@ -337,12 +346,13 @@ void Updater::install(const QString& name, const QByteArray& data)
 
 #if defined(Q_OS_WIN)
     if (!qvkvm::DataDirectories::portable()) {
-        // setup stops Quantum vKVM, shows its progress and starts it again
-        if (!shellRun(path, "/SILENT /SUPPRESSMSGBOXES /NORESTART /UPDATE=1", SW_SHOWNORMAL)) {
+        // the installer with its own windows, so any problem shows there. it
+        // stops Quantum vKVM and starts it again, also when it fails
+        if (!shellRun(path, "/UPDATE=1", SW_SHOWNORMAL)) {
             done(tr("The installer of Quantum vKVM %1 did not start.").arg(label_), true);
             return;
         }
-        done(tr("Installing Quantum vKVM %1. It stops and starts again when done.").arg(label_));
+        done(tr("The installer of Quantum vKVM %1 is open.").arg(label_));
         return;
     }
     // portable: once this has quit, the zip is extracted over its folder
@@ -373,35 +383,14 @@ void Updater::install(const QString& name, const QByteArray& data)
     done(tr("Updating to Quantum vKVM %1. It stops and starts again when done.").arg(label_));
     emit quitForUpdate(false);
 #elif defined(Q_OS_LINUX)
-    // apt as root, through pkexec, which asks for the password. (pkexec
-    // clears the environment: no terminal to answer questions in)
-    auto* apt = new QProcess(this);
-    apt->setProcessChannelMode(QProcess::MergedChannels);
-    const QString label = label_;
-    connect(apt, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this,
-            [this, apt, label](int code, QProcess::ExitStatus exit) {
-        apt->deleteLater();
-        if (exit == QProcess::NormalExit && code == 0) {
-            emit logInfo(QString("update: installed Quantum vKVM %1").arg(label));
-            emit quitForUpdate(true);
-            return;
-        }
-        emit status(link());
-        emit logError(QString("update: installing Quantum vKVM %1 failed (%2): %3")
-                          .arg(label).arg(code)
-                          .arg(QString::fromLocal8Bit(apt->readAll()).right(2000)));
-    });
-    apt->start(QStringLiteral("pkexec"),
-               {QStringLiteral("/usr/bin/env"), QStringLiteral("DEBIAN_FRONTEND=noninteractive"),
-                QStringLiteral("/usr/bin/apt-get"), QStringLiteral("install"),
-                QStringLiteral("-y"), path});
-    if (!apt->waitForStarted(5000)) {
-        apt->disconnect(this);
-        apt->deleteLater();
-        done(tr("Could not start pkexec to install %1.").arg(path), true);
+    // the system's package installer, which asks for the password and shows
+    // any problem
+    if (!QDesktopServices::openUrl(QUrl::fromLocalFile(path))) {
+        done(tr("No program opened the package of Quantum vKVM %1: %2").arg(label_, path), true);
         return;
     }
-    done(tr("Installing Quantum vKVM %1. It starts again when done.").arg(label_));
+    done(tr("The package of Quantum vKVM %1 is open in the package installer. Once it is "
+            "installed, start Quantum vKVM again.").arg(label_));
 #else
     (void) path;
 #endif
@@ -423,6 +412,10 @@ void Updater::done(const QString& text, bool error)
     }
     manual_ = false;
     busy_ = false;
+    if (error && !file_name_.isEmpty()) {
+        // to try again
+        emit installable(true);
+    }
     if (network_) {
         network_->deleteLater();
         network_ = nullptr;
