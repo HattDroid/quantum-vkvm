@@ -20,7 +20,9 @@
 #include "platform/XWindowsScreen.h"
 
 #include <gtest/gtest.h>
+#include <chrono>
 #include <cstdlib>
+#include <thread>
 
 namespace qvkvm {
 
@@ -41,8 +43,16 @@ TEST(CXWindowsScreenTests, fakeMouseMove_nonPrimary_getCursorPosValuesCorrect)
 
     screen.fakeMouseMove(10, 20);
 
-    std::int32_t x, y;
-    screen.getCursorPos(x, y);
+    // the X server can handle the fake move a moment after a query: wait
+    // up to a second for it
+    std::int32_t x = 0, y = 0;
+    for (int i = 0; i < 100; ++i) {
+        screen.getCursorPos(x, y);
+        if (x == 10 && y == 20) {
+            break;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
     ASSERT_EQ(10, x);
     ASSERT_EQ(20, y);
 }

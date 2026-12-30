@@ -29,12 +29,6 @@ AboutDialog::AboutDialog(QWidget* parent, const QString& app_name) :
     ui_->setupUi(this);
     // e.g. 4.0.0-release, or 4.0.0-git-<date>-<commit> for a build from git
     ui_->m_pLabelAppVersion->setText(QString::fromUtf8(kVersion));
-    const int scaled_logo_height = sizeHint().width() <= 300 ? 45 : 90;
-    const QPixmap scaled_logo = QPixmap(":/res/image/about.png")
-                 .scaled(QSize(sizeHint().width(), scaled_logo_height),
-                         Qt::KeepAspectRatio, Qt::SmoothTransformation
-    );
-    ui_->logoLabel->setPixmap(scaled_logo);
     setFixedSize(sizeHint());
 }
 
